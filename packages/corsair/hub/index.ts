@@ -44,9 +44,11 @@ export {
 export {
 	DEFAULT_HUB_API_URL,
 	getHubConfig,
+	HubCredentialsMissingError,
 	HubNotConfiguredError,
 	inferHubEnvironmentSlug,
 	normalizeHubConfig,
+	resolveHubConfigInput,
 	resolveHubOAuthCallbackUrl,
 } from './config';
 export { createHubConnectSession } from './connect';
@@ -83,6 +85,11 @@ export {
 	usesBrowserDelivery,
 	validateProductionDeliveryUrl,
 } from './contracts/environment';
+export type {
+	HubManagedPricingCredentialsRequest,
+	HubManagedPricingCredentialsResponse,
+} from './contracts/managed-pricing-api';
+export { parseManagedPricingCredentialsResponse } from './contracts/managed-pricing-api';
 export {
 	type BrowserDeliveryMode,
 	SIGNED_TUNNEL_REPLAY_WINDOW_MS,
@@ -106,6 +113,8 @@ export {
 	getManagedAccessToken,
 	type ManagedAccessTokenResult,
 	type ManagedAuthContext,
+	type ManagedKeyBuilderContext,
+	resolveManagedAccessToken,
 } from './managed-auth';
 export {
 	ManagedOAuthDeliveryError,
@@ -113,6 +122,17 @@ export {
 	type ProcessManagedOAuthDeliveryResult,
 	processManagedOAuthDelivery,
 } from './managed-oauth';
+export {
+	createManagedPricingCredentialCache,
+	type GetManagedPricingApiKeyOptions,
+	getManagedPricingApiKey,
+	type ManagedPricingApiKeyResult,
+	type ManagedPricingAuthContext,
+	type ManagedPricingKeyBuilderContext,
+	managedPricingHubScope,
+	requireHubForManagedPricing,
+	resolveManagedPricingApiKey,
+} from './managed-pricing-auth';
 export {
 	createHubPermissionSession,
 	formatHubApprovalMessage,

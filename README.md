@@ -4,7 +4,7 @@
 
 [Website](https://corsair.dev) · [Discord](https://discord.gg/uNgCP3mSzU) · [X](https://x.com/corsairdotdev) 
 
-[![npm](https://img.shields.io/npm/dm/corsair?style=flat&colorA=000000&colorB=000000)](https://npm.chart.dev/corsair?primary=neutral&gray=neutral&theme=dark)
+[![npm](https://img.shields.io/npm/dm/corsair?style=flat&colorA=000000&colorB=000000)](https://npm.chart.dev/corsair?primary=neutral&gray=neutral&theme=dark) [![Corsair MCP connector](https://glama.ai/mcp/connectors/dev.corsair/mcp/badges/score.svg)](https://glama.ai/mcp/connectors/dev.corsair/mcp)
 
 <a href="https://trendshift.io/repositories/50327?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-50327" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/50327" alt="corsairdev%2Fcorsair | Trendshift" width="250" height="55"/></a>
 
@@ -35,6 +35,12 @@ We welcome PRs for the core library, docs, tooling, and new integration plugins.
 For a new integration, claim it on the [OSS Integrations page](https://corsair.dev/oss) before you start, then open an issue with the API you want to add. Questions? Ask in [Discord](https://discord.gg/uNgCP3mSzU).
 
 ---
+
+## Legal
+
+- [Privacy Policy](PRIVACY_POLICY.md)
+- [Terms of Service](TERMS_OF_SERVICE.md)
+
 ## License
 
 Licensed under the Apache License, Version 2.0. See [LICENSE](https://github.com/corsairdev/corsair/blob/main/LICENSE) for details.

@@ -11,8 +11,9 @@ import type {
 	PluginPermissionsConfig,
 	RawWebhookRequest,
 	RequiredPluginEndpointMeta,
+	RequiredPluginEndpointSchemas,
 } from 'corsair/core';
-import { AuthMissingError } from 'corsair/core';
+import { AuthMissingError, getOAuthAccessToken } from 'corsair/core';
 import { attachManagedRefreshAuth, getManagedAccessToken } from 'corsair/hub';
 import type { GithubEndpointInputs, GithubEndpointOutputs } from './endpoints';
 import {
@@ -28,6 +29,11 @@ import {
 	UsersEndpoints,
 	WorkflowsEndpoints,
 } from './endpoints';
+import {
+	githubGeneratedEndpointMeta,
+	githubGeneratedEndpointSchemas,
+	githubGeneratedEndpointsNested,
+} from './endpoints/generated/catalog';
 import {
 	GithubEndpointInputSchemas,
 	GithubEndpointOutputSchemas,
@@ -333,6 +339,7 @@ export type GithubEndpoints = {
 	discussionsList: GithubEndpoint<'discussionsList'>;
 	discussionsGet: GithubEndpoint<'discussionsGet'>;
 	forksList: GithubEndpoint<'forksList'>;
+	forksCreate: GithubEndpoint<'forksCreate'>;
 	commentsList: GithubEndpoint<'commentsList'>;
 	commentsListForIssue: GithubEndpoint<'commentsListForIssue'>;
 	commentsGet: GithubEndpoint<'commentsGet'>;
@@ -617,7 +624,9 @@ export type GithubWebhooks = {
 
 export type GithubBoundWebhooks = BindWebhooks<GithubWebhooks>;
 
-const githubEndpointsNested = {
+// The plugin's first 53 operations: camelCase inputs and outputs, results
+// kept in the plugin's tables.
+const githubLegacyEndpointsNested = {
 	issues: {
 		list: IssuesEndpoints.list,
 		get: IssuesEndpoints.get,
@@ -660,6 +669,7 @@ const githubEndpointsNested = {
 	},
 	forks: {
 		list: ForksEndpoints.list,
+		create: ForksEndpoints.create,
 	},
 	comments: {
 		list: CommentsEndpoints.list,
@@ -694,7 +704,22 @@ const githubEndpointsNested = {
 	},
 } as const;
 
-export const githubEndpointSchemas = {
+// Every other route of GitHub's REST API, generated from its OpenAPI
+// description (endpoints/generated). These take and return GitHub's own field
+// names. A route the hand-written operations cover is not generated again.
+const generated = githubGeneratedEndpointsNested;
+const legacy = githubLegacyEndpointsNested;
+const githubEndpointsNested = {
+	...generated,
+	...legacy,
+	issues: { ...generated.issues, ...legacy.issues },
+	pullRequests: { ...generated.pullRequests, ...legacy.pullRequests },
+	repositories: { ...generated.repositories, ...legacy.repositories },
+	users: { ...generated.users, ...legacy.users },
+	search: { ...generated.search, ...legacy.search },
+} as const;
+
+const githubLegacyEndpointSchemas = {
 	'issues.list': {
 		input: GithubEndpointInputSchemas.issuesList,
 		output: GithubEndpointOutputSchemas.issuesList,
@@ -847,6 +872,10 @@ export const githubEndpointSchemas = {
 		input: GithubEndpointInputSchemas.forksList,
 		output: GithubEndpointOutputSchemas.forksList,
 	},
+	'forks.create': {
+		input: GithubEndpointInputSchemas.forksCreate,
+		output: GithubEndpointOutputSchemas.forksCreate,
+	},
 	'comments.list': {
 		input: GithubEndpointInputSchemas.commentsList,
 		output: GithubEndpointOutputSchemas.commentsList,
@@ -904,6 +933,11 @@ export const githubEndpointSchemas = {
 		output: GithubEndpointOutputSchemas.searchUsers,
 	},
 } as const;
+
+export const githubEndpointSchemas = {
+	...githubGeneratedEndpointSchemas,
+	...githubLegacyEndpointSchemas,
+} satisfies RequiredPluginEndpointSchemas<typeof githubEndpointsNested>;
 
 const githubWebhooksNested = {
 	// Pull Requests
@@ -1609,10 +1643,11 @@ const defaultAuthType = 'api_key' as const;
  * Used by the MCP server permission system to decide allow / deny / require_approval.
  * Keys are validated against the endpoint tree — invalid paths are type errors.
  */
-const githubEndpointMeta = {
+const githubLegacyEndpointMeta = {
 	'issues.list': {
 		riskLevel: 'read',
-		description: 'List issues in a repository',
+		description:
+			'List open issues in one repo unless state is set. Pull requests come back too, marked by a pullRequest key.',
 	},
 	'issues.get': { riskLevel: 'read', description: 'Get a specific issue' },
 	'issues.create': { riskLevel: 'write', description: 'Create a new issue' },
@@ -1624,7 +1659,11 @@ const githubEndpointMeta = {
 		riskLevel: 'write',
 		description: 'Post a comment on an issue',
 	},
-	'pullRequests.list': { riskLevel: 'read', description: 'List pull requests' },
+	'pullRequests.list': {
+		riskLevel: 'read',
+		description:
+			'List open pull requests in one repo unless state is set. To find them by author or reviewer, use search.issues with is:pr.',
+	},
 	'pullRequests.get': {
 		riskLevel: 'read',
 		description: 'Get a specific pull request',
@@ -1639,7 +1678,8 @@ const githubEndpointMeta = {
 	},
 	'repositories.list': {
 		riskLevel: 'read',
-		description: 'List repositories for the authenticated user',
+		description:
+			"No owner: repos you own, collaborate on or reach through an org, private included. With owner: that account's public repos only. Other repos: search.repositories.",
 	},
 	'repositories.get': {
 		riskLevel: 'read',
@@ -1655,7 +1695,8 @@ const githubEndpointMeta = {
 	},
 	'repositories.getContent': {
 		riskLevel: 'read',
-		description: 'Get file or directory content from a repository',
+		description:
+			'A file returns base64-encoded content; a directory returns an array of entries without content, at most 1,000.',
 	},
 	'events.list': {
 		riskLevel: 'read',
@@ -1751,9 +1792,14 @@ const githubEndpointMeta = {
 		riskLevel: 'read',
 		description: 'List forks of a repository',
 	},
+	'forks.create': {
+		riskLevel: 'write',
+		description: 'Create a fork of a repository',
+	},
 	'comments.list': {
 		riskLevel: 'read',
-		description: 'List all comments in a repository',
+		description:
+			'Issue and pull request conversation comments across one repo, not inline code-review comments. For one issue or PR use comments.listForIssue.',
 	},
 	'comments.listForIssue': {
 		riskLevel: 'read',
@@ -1773,7 +1819,8 @@ const githubEndpointMeta = {
 	},
 	'users.list': {
 		riskLevel: 'read',
-		description: 'List all GitHub users',
+		description:
+			'Every GitHub account in id order, paged by since (a user id). To find a person use search.users or users.get.',
 	},
 	'users.get': {
 		riskLevel: 'read',
@@ -1797,7 +1844,8 @@ const githubEndpointMeta = {
 	},
 	'search.issues': {
 		riskLevel: 'read',
-		description: 'Search GitHub issues and pull requests',
+		description:
+			'Search issues and pull requests with structured fields (keywords, type, state, author, assignee, label, repo, org, created, updated, ...) or a raw q of GitHub qualifiers; no qualifier syntax needed. users.getAuthenticated gives your own login.',
 	},
 	'search.repositories': {
 		riskLevel: 'read',
@@ -1807,6 +1855,11 @@ const githubEndpointMeta = {
 		riskLevel: 'read',
 		description: 'Search GitHub users and organizations',
 	},
+} as const;
+
+const githubEndpointMeta = {
+	...githubGeneratedEndpointMeta,
+	...githubLegacyEndpointMeta,
 } satisfies RequiredPluginEndpointMeta<typeof githubEndpointsNested>;
 
 export type GithubPluginOptions = {
@@ -1928,13 +1981,10 @@ export function github<const PluginOptions extends GithubPluginOptions>(
 
 					return res;
 				} else if (ctx.authType === 'oauth_2') {
-					const res = await ctx.keys.get_access_token();
-
-					if (!res) {
-						throw new AuthMissingError('github', 'oauth_2');
-					}
-
-					return res;
+					return getOAuthAccessToken(ctx, {
+						plugin: 'github',
+						tokenUrl: 'https://github.com/login/oauth/access_token',
+					});
 				} else if (ctx.authType === 'managed') {
 					if (!ctx.hub) {
 						throw new Error(

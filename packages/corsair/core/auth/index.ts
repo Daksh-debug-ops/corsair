@@ -10,7 +10,12 @@ export {
 	reEncryptConfig,
 } from './encryption';
 // Auth error utilities
-export { AuthMissingError, createMissingConfigProxy } from './errors';
+export {
+	AuthMissingError,
+	CorsairKekMissingError,
+	createMissingConfigProxy,
+	ReconnectRequiredError,
+} from './errors';
 export type { TokenResponse } from './exchange';
 // Token exchange utility
 export { exchangeCodeForTokens } from './exchange';
@@ -29,6 +34,11 @@ export {
 	type OAuthAccessContext,
 	type OAuthAccessOptions,
 } from './oauth-access';
+export {
+	classifyOAuthRefreshFailure,
+	OAuthRefreshError,
+	type OAuthRefreshFailureKind,
+} from './oauth-refresh-local';
 export {
 	type AuthFieldLevel,
 	type AuthFieldStatus,

@@ -1,17 +1,36 @@
 export type {
+	BuildCorsairToolsOptions,
+	CorsairOperationTool,
+} from './adapters';
+export { buildCorsairTools, formFieldToZod } from './adapters';
+export type {
 	CorsairClientOptions,
 	CorsairManagementClient,
 } from './client';
 export { CorsairClientError, createCorsairClient } from './client';
-export type { ResolveConnectLinkResult } from './core';
+export type {
+	CorsairCloudConfig,
+	CorsairCloudInstance,
+	CorsairCloudInstanceHandle,
+	CorsairCloudManage,
+	CorsairCloudRegistry,
+	ResolveConnectLinkResult,
+} from './core';
 export {
 	AuthMissingError,
+	CloudApiError,
+	CorsairKekMissingError,
+	corsairCloud,
 	createCorsair,
+	ManagementApiError,
 	PermissionRequiredError,
 	ReadonlyForbiddenError,
+	ReconnectRequiredError,
 	resolveConnectLink,
 	runReadonly,
+	runWithMode,
 } from './core';
+export type * from './core/cloud/v1';
 export type {
 	ConnectionStatus,
 	ConnectLink,
@@ -77,6 +96,7 @@ export {
 	type AnyCorsairInstance,
 	type FormFieldSchema,
 	formatDocSchemaShape,
+	getInputSchema,
 	getSchema,
 	getStructuredSchema,
 	type ListOperationsOptions,

@@ -1,6 +1,7 @@
 ---
-title: Overview
-description: "Outlook plugin for Corsair"
+title: "Outlook plugin"
+sidebarTitle: "Overview"
+description: "Microsoft email and calendar service for messages, events, contacts, and scheduling."
 ---
 
 Use **Outlook** through Corsair: one client, typed API calls, local DB sync, and incoming webhooks.
@@ -18,16 +19,20 @@ Use **Outlook** through Corsair: one client, typed API calls, local DB sync, and
 <Step title="Install">
 <CodeGroup>
 ```bash npm
-npm install corsair @corsair-dev/outlook
+npm install corsair @corsair-dev/outlook better-sqlite3
+npm install --save-dev @types/better-sqlite3
 ```
 ```bash yarn
-yarn add corsair @corsair-dev/outlook
+yarn add corsair @corsair-dev/outlook better-sqlite3
+yarn add --dev @types/better-sqlite3
 ```
 ```bash pnpm
-pnpm install corsair @corsair-dev/outlook
+pnpm install corsair @corsair-dev/outlook better-sqlite3
+pnpm install --save-dev @types/better-sqlite3
 ```
 ```bash bun
-bun add corsair @corsair-dev/outlook
+bun add corsair @corsair-dev/outlook better-sqlite3
+bun add --dev @types/better-sqlite3
 ```
 </CodeGroup>
 
@@ -47,14 +52,15 @@ export const corsair = createCorsair({
 	],
 	database: new Database('corsair.db'),
 	kek: process.env.CORSAIR_KEK!,
+	multiTenancy: true,
 	hub: {
-		projectApiKey: process.env.CORSAIR_DEV_API_KEY!,
-		signingSecret: process.env.CORSAIR_DEV_SIGNING_SECRET!,
+		projectApiKey: process.env.CORSAIR_API_KEY!,
+		signingSecret: process.env.CORSAIR_SIGNING_SECRET!,
 	},
 });
 ```
 
-Multi-tenancy is the default — scope calls with `corsair.withTenant(id)`. See [Quick start](/quick-start) for KEK + Hub keys, and [Multi-tenancy](/concepts/multi-tenancy) for account isolation.
+With `multiTenancy: true`, scope calls with `corsair.withTenant(id)`. See [Quick start](/quick-start) for KEK + Hub keys, and [Multi-tenancy](/concepts/multi-tenancy) for account isolation.
 
 </Step>
 
@@ -109,19 +115,19 @@ const { connectUrl } = await corsair.manage.connect.createLink({
 
 ## Example API calls
 
-**`calendars.get`**
+**List messages**
 
 ```ts
 const tenant = corsair.withTenant('acme');
-await tenant.outlook.api.calendars.get({});
+await tenant.outlook.api.messages.list({});
 ```
 
 
-**`calendars.create`**
+**Send a message**
 
 ```ts
 const tenant = corsair.withTenant('acme');
-await tenant.outlook.api.calendars.create({});
+await tenant.outlook.api.messages.send({ to: 'you@example.com', subject: 'Hello from Corsair', body: 'Hello from Corsair' });
 ```
 
 
@@ -129,15 +135,37 @@ See the full list on the [API](/plugins/outlook/api) page.
 
 ## Query synced data
 
-Synced entities support `tenant.outlook.db.<entity>.search()` and `.list()`: `calendars`, `contacts`, `events`, `folders`, `messages`.
+Search synced mail without hitting Outlook.
 
-See [Database](/plugins/outlook/database) for filters and operators.
+```ts
+const tenant = corsair.withTenant('acme');
+const rows = await tenant.outlook.db.messages.search({
+	data: { isRead: false },
+	limit: 50,
+});
+```
+
+Synced entities: `calendars`, `contacts`, `events`, `folders`, `messages`. See [Database](/plugins/outlook/database) for filters and operators.
 
 ## Webhooks
 
-This plugin registers **6** webhook event types. Configure the provider to POST to your Corsair HTTP handler, then use `webhookHooks` on the plugin factory.
+Fires when a new Outlook message arrives.
 
-See [Webhooks](/plugins/outlook/webhooks) for every event path and payload shape, and [Webhooks concept](/concepts/webhooks) for routing.
+```ts
+outlook({
+    webhookHooks: {
+        messages: {
+            newMessage: {
+                after: async (ctx, result) => {
+                    console.log('Outlook message:', result.corsairEntityId);
+                }
+            },
+        },
+    },
+})
+```
+
+Mount your framework handler once (see [Frameworks](/frameworks/next)), then point the provider at that URL. Full event list: [Webhooks](/plugins/outlook/webhooks). Concepts: [Webhooks](/concepts/webhooks), [Hooks](/concepts/hooks).
 
 ## What's next
 

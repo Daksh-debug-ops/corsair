@@ -1,9 +1,10 @@
 ---
-title: Overview
-description: "Sharepoint plugin for Corsair"
+title: "SharePoint plugin"
+sidebarTitle: "Overview"
+description: "Microsoft collaboration platform for document libraries, sites, lists, and intranet content."
 ---
 
-Use **Sharepoint** through Corsair: one client, typed API calls, local DB sync, and incoming webhooks.
+Use **SharePoint** through Corsair: one client, typed API calls, local DB sync, and incoming webhooks.
 
 **What you get:**
 
@@ -18,16 +19,20 @@ Use **Sharepoint** through Corsair: one client, typed API calls, local DB sync, 
 <Step title="Install">
 <CodeGroup>
 ```bash npm
-npm install corsair @corsair-dev/sharepoint
+npm install corsair @corsair-dev/sharepoint better-sqlite3
+npm install --save-dev @types/better-sqlite3
 ```
 ```bash yarn
-yarn add corsair @corsair-dev/sharepoint
+yarn add corsair @corsair-dev/sharepoint better-sqlite3
+yarn add --dev @types/better-sqlite3
 ```
 ```bash pnpm
-pnpm install corsair @corsair-dev/sharepoint
+pnpm install corsair @corsair-dev/sharepoint better-sqlite3
+pnpm install --save-dev @types/better-sqlite3
 ```
 ```bash bun
-bun add corsair @corsair-dev/sharepoint
+bun add corsair @corsair-dev/sharepoint better-sqlite3
+bun add --dev @types/better-sqlite3
 ```
 </CodeGroup>
 
@@ -47,14 +52,15 @@ export const corsair = createCorsair({
 	],
 	database: new Database('corsair.db'),
 	kek: process.env.CORSAIR_KEK!,
+	multiTenancy: true,
 	hub: {
-		projectApiKey: process.env.CORSAIR_DEV_API_KEY!,
-		signingSecret: process.env.CORSAIR_DEV_SIGNING_SECRET!,
+		projectApiKey: process.env.CORSAIR_API_KEY!,
+		signingSecret: process.env.CORSAIR_SIGNING_SECRET!,
 	},
 });
 ```
 
-Multi-tenancy is the default — scope calls with `corsair.withTenant(id)`. See [Quick start](/quick-start) for KEK + Hub keys, and [Multi-tenancy](/concepts/multi-tenancy) for account isolation.
+With `multiTenancy: true`, scope calls with `corsair.withTenant(id)`. See [Quick start](/quick-start) for KEK + Hub keys, and [Multi-tenancy](/concepts/multi-tenancy) for account isolation.
 
 </Step>
 
@@ -62,7 +68,7 @@ Multi-tenancy is the default — scope calls with `corsair.withTenant(id)`. See 
 <Tabs>
 <Tab title="Managed OAuth (Recommended)">
 
-No setup required. Corsair hosts the OAuth app for **Sharepoint** — your tenants connect through Hub when they sign in.
+No setup required. Corsair hosts the OAuth app for **SharePoint** — your tenants connect through Hub when they sign in.
 
 ```ts
 sharepoint({
@@ -75,7 +81,7 @@ More: [Managed OAuth](/concepts/auth#managed)
 </Tab>
 <Tab title="OAuth 2.0">
 
-Open [hub.corsair.dev](https://hub.corsair.dev/dashboard), navigate to your project, and enter the **client ID** and **client secret** from your Sharepoint OAuth app.
+Open [hub.corsair.dev](https://hub.corsair.dev/dashboard), navigate to your project, and enter the **client ID** and **client secret** from your SharePoint OAuth app.
 
 ```ts
 sharepoint()

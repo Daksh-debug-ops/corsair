@@ -14,8 +14,10 @@ import type {
 	RequiredPluginEndpointMeta,
 } from 'corsair/core';
 import { AuthMissingError, getOAuthAccessToken } from 'corsair/core';
+import { attachManagedRefreshAuth, getManagedAccessToken } from 'corsair/hub';
 import {
 	DocumentsEndpoints,
+	SheetsEndpoints,
 	StructureEndpoints,
 	TablesEndpoints,
 	TextEndpoints,
@@ -81,6 +83,7 @@ export type GoogleDocsBoundWebhooks = BindWebhooks<
 
 const googleDocsEndpointsNested = {
 	documents: DocumentsEndpoints,
+	sheets: SheetsEndpoints,
 	text: TextEndpoints,
 	structure: StructureEndpoints,
 	tables: TablesEndpoints,
@@ -91,7 +94,7 @@ const googleDocsWebhooksNested = {
 } as const;
 
 export type GoogleDocsPluginOptions = {
-	authType?: PickAuth<'oauth_2'>;
+	authType?: PickAuth<'oauth_2' | 'managed'>;
 	key?: string;
 	hooks?: InternalGoogleDocsPlugin['hooks'];
 	webhookHooks?: InternalGoogleDocsPlugin['webhookHooks'];
@@ -116,7 +119,7 @@ export type GoogleDocsPluginOptions = {
 export type GoogleDocsKeyBuilderContext =
 	KeyBuilderContext<GoogleDocsPluginOptions>;
 
-// Programmatic build keeps the 35 schema entries in lockstep with the nested
+// Programmatic build keeps schema entries in lockstep with the nested
 // endpoint tree (group.name), so a new endpoint can't drift out of sync.
 export const googledocsEndpointSchemas = Object.fromEntries(
 	(
@@ -172,11 +175,18 @@ const googledocsEndpointMeta = {
 	},
 	'documents.getDocument': {
 		riskLevel: 'read',
-		description: 'Retrieve a Google Doc by id',
+		description:
+			'Retrieve a Google Doc by id (set includeTabsContent for multi-tab documents)',
 	},
 	'documents.getDocumentPlaintext': {
 		riskLevel: 'read',
-		description: 'Retrieve a Google Doc as best-effort plain text',
+		description:
+			'Retrieve a Google Doc as plain text; optional tabId, tabTitle, or tabIndex for a specific tab',
+	},
+	'documents.listDocumentTabs': {
+		riskLevel: 'read',
+		description:
+			'List tab id, title, and hierarchy for a Google Doc (includes nested tabs)',
 	},
 	'documents.updateDocumentMarkdown': {
 		riskLevel: 'write',
@@ -202,7 +212,8 @@ const googledocsEndpointMeta = {
 	},
 	'documents.exportDocumentAsPdf': {
 		riskLevel: 'read',
-		description: 'Export a Google Doc as PDF (Drive enforces a 10MB limit)',
+		description:
+			'Export a Google Doc as PDF (Drive enforces a 10MB limit). On Corsair up to about 700 KB comes back inline as data and a larger PDF comes back as fileId, a Files id; without a host that keeps files the PDF comes back inline up to 100 MB, or contentOmitted beyond it.',
 	},
 	'documents.searchDocuments': {
 		riskLevel: 'read',
@@ -211,6 +222,11 @@ const googledocsEndpointMeta = {
 	'documents.listSpreadsheetCharts': {
 		riskLevel: 'read',
 		description: 'List charts in a Google Sheets spreadsheet for embedding',
+	},
+	'sheets.readValues': {
+		riskLevel: 'read',
+		description:
+			'Read cell values from a spreadsheet (Sheets API via spreadsheets.readonly)',
 	},
 	'text.insertText': {
 		riskLevel: 'write',
@@ -303,6 +319,9 @@ export const googledocsAuthConfig = {
 	oauth_2: {
 		account: ['channel_id'] as const,
 	},
+	managed: {
+		account: ['channel_id'] as const,
+	},
 } as const satisfies PluginAuthConfig;
 
 export type BaseGoogleDocsPlugin<T extends GoogleDocsPluginOptions> =
@@ -341,8 +360,8 @@ export function googledocs<const T extends GoogleDocsPluginOptions>(
 			scopes: [
 				'https://www.googleapis.com/auth/documents',
 				'https://www.googleapis.com/auth/drive',
-				// listSpreadsheetCharts reads via the Sheets API, which does not
-				// accept Docs/Drive scopes; without this every call 403s.
+				// Sheets API reads (listSpreadsheetCharts, sheets.readValues) require
+				// spreadsheets.readonly; Docs/Drive scopes alone return 403.
 				'https://www.googleapis.com/auth/spreadsheets.readonly',
 			],
 			authParams: { access_type: 'offline', prompt: 'consent' },
@@ -368,6 +387,25 @@ export function googledocs<const T extends GoogleDocsPluginOptions>(
 					plugin: 'googledocs',
 					tokenUrl: 'https://oauth2.googleapis.com/token',
 				});
+			}
+
+			// Corsair's own Google app: Hub holds the client secret, so the token
+			// comes from (and refreshes through) Hub rather than Google directly.
+			if (ctx.authType === 'managed') {
+				if (!ctx.hub) {
+					throw new Error(
+						'[auth-missing:googledocs:managed]: Hub config is required for managed auth. Pass hub: { ... } to createCorsair().',
+					);
+				}
+				const managedContext = {
+					keys: ctx.keys,
+					hub: ctx.hub,
+					plugin: 'googledocs',
+					tenantId: ctx.tenantId,
+				};
+				const result = await getManagedAccessToken(managedContext);
+				await attachManagedRefreshAuth(ctx, managedContext);
+				return result.accessToken;
 			}
 
 			throw new AuthMissingError('googledocs', 'oauth_2');

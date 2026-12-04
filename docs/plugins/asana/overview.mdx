@@ -1,6 +1,7 @@
 ---
-title: Overview
-description: "Asana plugin for Corsair"
+title: "Asana plugin"
+sidebarTitle: "Overview"
+description: "Work management platform for tasks, projects, teams, and cross-functional collaboration."
 ---
 
 Use **Asana** through Corsair: one client, typed API calls, local DB sync, and incoming webhooks.
@@ -18,16 +19,20 @@ Use **Asana** through Corsair: one client, typed API calls, local DB sync, and i
 <Step title="Install">
 <CodeGroup>
 ```bash npm
-npm install corsair @corsair-dev/asana
+npm install corsair @corsair-dev/asana better-sqlite3
+npm install --save-dev @types/better-sqlite3
 ```
 ```bash yarn
-yarn add corsair @corsair-dev/asana
+yarn add corsair @corsair-dev/asana better-sqlite3
+yarn add --dev @types/better-sqlite3
 ```
 ```bash pnpm
-pnpm install corsair @corsair-dev/asana
+pnpm install corsair @corsair-dev/asana better-sqlite3
+pnpm install --save-dev @types/better-sqlite3
 ```
 ```bash bun
-bun add corsair @corsair-dev/asana
+bun add corsair @corsair-dev/asana better-sqlite3
+bun add --dev @types/better-sqlite3
 ```
 </CodeGroup>
 
@@ -47,14 +52,15 @@ export const corsair = createCorsair({
 	],
 	database: new Database('corsair.db'),
 	kek: process.env.CORSAIR_KEK!,
+	multiTenancy: true,
 	hub: {
-		projectApiKey: process.env.CORSAIR_DEV_API_KEY!,
-		signingSecret: process.env.CORSAIR_DEV_SIGNING_SECRET!,
+		projectApiKey: process.env.CORSAIR_API_KEY!,
+		signingSecret: process.env.CORSAIR_SIGNING_SECRET!,
 	},
 });
 ```
 
-Multi-tenancy is the default — scope calls with `corsair.withTenant(id)`. See [Quick start](/quick-start) for KEK + Hub keys, and [Multi-tenancy](/concepts/multi-tenancy) for account isolation.
+With `multiTenancy: true`, scope calls with `corsair.withTenant(id)`. See [Quick start](/quick-start) for KEK + Hub keys, and [Multi-tenancy](/concepts/multi-tenancy) for account isolation.
 
 </Step>
 
@@ -77,7 +83,7 @@ More: [Managed OAuth](/concepts/auth#managed)
 </Tab>
 <Tab title="API Key">
 
-No setup required yet. When you make your first request as a tenant, Corsair prompts for the API key.
+Store the Asana API key before the first call: `pnpm corsair setup --plugin=asana --tenant=acme api_key=<your-key>` (leave out `--tenant` without `multiTenancy`), or pass it as `key` in the plugin options. With Hub, each tenant enters their own key on the connect page. See [API key auth](/concepts/api-key).
 
 Provider walkthrough: [Get Credentials](/plugins/asana/get-credentials).
 
@@ -124,19 +130,21 @@ const { connectUrl } = await corsair.manage.connect.createLink({
 
 ## Example API calls
 
-**`projects.get`**
+**List tasks**
 
 ```ts
 const tenant = corsair.withTenant('acme');
-await tenant.asana.api.projects.get({});
+await tenant.asana.api.tasks.list({});
 ```
 
 
-**`projects.addFollowers`**
+**Create a task**
 
 ```ts
 const tenant = corsair.withTenant('acme');
-await tenant.asana.api.projects.addFollowers({});
+await tenant.asana.api.tasks.create({
+	data: { name: 'Follow up from Corsair' },
+});
 ```
 
 
@@ -144,15 +152,37 @@ See the full list on the [API](/plugins/asana/api) page.
 
 ## Query synced data
 
-Synced entities support `tenant.asana.db.<entity>.search()` and `.list()`: `projects`, `sections`, `stories`, `tags`, `tasks`, `teams`, `users`.
+Search synced tasks without hitting Asana.
 
-See [Database](/plugins/asana/database) for filters and operators.
+```ts
+const tenant = corsair.withTenant('acme');
+const rows = await tenant.asana.db.tasks.search({
+	data: { completed: false },
+	limit: 50,
+});
+```
+
+Synced entities: `projects`, `sections`, `stories`, `tags`, `tasks`, `teams`, `users`. See [Database](/plugins/asana/database) for filters and operators.
 
 ## Webhooks
 
-This plugin registers **2** webhook event types. Configure the provider to POST to your Corsair HTTP handler, then use `webhookHooks` on the plugin factory.
+Fires on Asana task create/update events. Do not use challenge.challenge.
 
-See [Webhooks](/plugins/asana/webhooks) for every event path and payload shape, and [Webhooks concept](/concepts/webhooks) for routing.
+```ts
+asana({
+    webhookHooks: {
+        tasks: {
+            taskEvent: {
+                after: async (ctx, result) => {
+                    console.log('Asana task event:', result.data);
+                }
+            },
+        },
+    },
+})
+```
+
+Mount your framework handler once (see [Frameworks](/frameworks/next)), then point the provider at that URL. Full event list: [Webhooks](/plugins/asana/webhooks). Concepts: [Webhooks](/concepts/webhooks), [Hooks](/concepts/hooks).
 
 ## What's next
 

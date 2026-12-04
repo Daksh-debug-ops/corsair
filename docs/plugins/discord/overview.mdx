@@ -1,6 +1,7 @@
 ---
-title: Overview
-description: "Discord plugin for Corsair"
+title: "Discord plugin"
+sidebarTitle: "Overview"
+description: "Community chat platform for servers, channels, voice, bots, and real-time group messaging."
 ---
 
 Use **Discord** through Corsair: one client, typed API calls, local DB sync, and incoming webhooks.
@@ -18,16 +19,20 @@ Use **Discord** through Corsair: one client, typed API calls, local DB sync, and
 <Step title="Install">
 <CodeGroup>
 ```bash npm
-npm install corsair @corsair-dev/discord
+npm install corsair @corsair-dev/discord better-sqlite3
+npm install --save-dev @types/better-sqlite3
 ```
 ```bash yarn
-yarn add corsair @corsair-dev/discord
+yarn add corsair @corsair-dev/discord better-sqlite3
+yarn add --dev @types/better-sqlite3
 ```
 ```bash pnpm
-pnpm install corsair @corsair-dev/discord
+pnpm install corsair @corsair-dev/discord better-sqlite3
+pnpm install --save-dev @types/better-sqlite3
 ```
 ```bash bun
-bun add corsair @corsair-dev/discord
+bun add corsair @corsair-dev/discord better-sqlite3
+bun add --dev @types/better-sqlite3
 ```
 </CodeGroup>
 
@@ -45,14 +50,15 @@ export const corsair = createCorsair({
 	],
 	database: new Database('corsair.db'),
 	kek: process.env.CORSAIR_KEK!,
+	multiTenancy: true,
 	hub: {
-		projectApiKey: process.env.CORSAIR_DEV_API_KEY!,
-		signingSecret: process.env.CORSAIR_DEV_SIGNING_SECRET!,
+		projectApiKey: process.env.CORSAIR_API_KEY!,
+		signingSecret: process.env.CORSAIR_SIGNING_SECRET!,
 	},
 });
 ```
 
-Multi-tenancy is the default — scope calls with `corsair.withTenant(id)`. See [Quick start](/quick-start) for KEK + Hub keys, and [Multi-tenancy](/concepts/multi-tenancy) for account isolation.
+With `multiTenancy: true`, scope calls with `corsair.withTenant(id)`. See [Quick start](/quick-start) for KEK + Hub keys, and [Multi-tenancy](/concepts/multi-tenancy) for account isolation.
 
 </Step>
 
@@ -60,7 +66,7 @@ Multi-tenancy is the default — scope calls with `corsair.withTenant(id)`. See 
 <Tabs>
 <Tab title="API Key (Recommended)">
 
-No setup required yet. When you make your first request as a tenant, Corsair prompts for the API key.
+Store the Discord API key before the first call: `pnpm corsair setup --plugin=discord --tenant=acme api_key=<your-key>` (leave out `--tenant` without `multiTenancy`), or pass it as `key` in the plugin options. With Hub, each tenant enters their own key on the connect page. See [API key auth](/concepts/api-key).
 
 Provider walkthrough: [Get Credentials](/plugins/discord/get-credentials).
 
@@ -92,19 +98,19 @@ const { connectUrl } = await corsair.manage.connect.createLink({
 
 ## Example API calls
 
-**`channels.list`**
+**List channels**
 
 ```ts
 const tenant = corsair.withTenant('acme');
-await tenant.discord.api.channels.list({});
+await tenant.discord.api.channels.list({ guild_id: '123456789' });
 ```
 
 
-**`messages.delete`**
+**Send a message**
 
 ```ts
 const tenant = corsair.withTenant('acme');
-await tenant.discord.api.messages.delete({});
+await tenant.discord.api.messages.send({ channel_id: '123456789', content: 'Hello from Corsair!' });
 ```
 
 
@@ -112,15 +118,37 @@ See the full list on the [API](/plugins/discord/api) page.
 
 ## Query synced data
 
-Synced entities support `tenant.discord.db.<entity>.search()` and `.list()`: `channels`, `guilds`, `members`, `messages`.
+Search synced channels without hitting Discord.
 
-See [Database](/plugins/discord/database) for filters and operators.
+```ts
+const tenant = corsair.withTenant('acme');
+const rows = await tenant.discord.db.channels.search({
+	data: {},
+	limit: 50,
+});
+```
+
+Synced entities: `channels`, `guilds`, `members`, `messages`. See [Database](/plugins/discord/database) for filters and operators.
 
 ## Webhooks
 
-This plugin registers **4** webhook event types. Configure the provider to POST to your Corsair HTTP handler, then use `webhookHooks` on the plugin factory.
+Fires when a user invokes a slash command or context-menu action.
 
-See [Webhooks](/plugins/discord/webhooks) for every event path and payload shape, and [Webhooks concept](/concepts/webhooks) for routing.
+```ts
+discord({
+    webhookHooks: {
+        interactions: {
+            applicationCommand: {
+                after: async (ctx, result) => {
+                    console.log('Discord application command:', result.data);
+                }
+            },
+        },
+    },
+})
+```
+
+Mount your framework handler once (see [Frameworks](/frameworks/next)), then point the provider at that URL. Full event list: [Webhooks](/plugins/discord/webhooks). Concepts: [Webhooks](/concepts/webhooks), [Hooks](/concepts/hooks).
 
 ## What's next
 

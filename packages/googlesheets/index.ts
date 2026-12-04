@@ -13,6 +13,7 @@ import type {
 	RequiredPluginEndpointMeta,
 } from 'corsair/core';
 import { AuthMissingError, getOAuthAccessToken } from 'corsair/core';
+import { attachManagedRefreshAuth, getManagedAccessToken } from 'corsair/hub';
 import type {
 	GoogleSheetsEndpointInputs,
 	GoogleSheetsEndpointOutputs,
@@ -158,7 +159,7 @@ const googleSheetsWebhooksNested = {
 } as const;
 
 export type GoogleSheetsPluginOptions = {
-	authType?: PickAuth<'oauth_2'>;
+	authType?: PickAuth<'oauth_2' | 'managed'>;
 	key?: string;
 	hooks?: InternalGoogleSheetsPlugin['hooks'];
 	webhookHooks?: InternalGoogleSheetsPlugin['webhookHooks'];
@@ -220,7 +221,7 @@ const googleSheetsEndpointMeta = {
 	},
 	'sheets.clearSheet': {
 		riskLevel: 'destructive',
-		description: 'Clear all data from a sheet [DESTRUCTIVE]',
+		description: 'Clear all data from a sheet',
 	},
 	'sheets.createSheet': {
 		riskLevel: 'write',
@@ -234,7 +235,7 @@ const googleSheetsEndpointMeta = {
 	},
 	'sheets.deleteRowsOrColumns': {
 		riskLevel: 'destructive',
-		description: 'Delete rows or columns from a sheet [DESTRUCTIVE]',
+		description: 'Delete rows or columns from a sheet',
 	},
 	'sheets.listSheetsInSpreadsheet': {
 		riskLevel: 'read',
@@ -244,6 +245,9 @@ const googleSheetsEndpointMeta = {
 
 export const googlesheetsAuthConfig = {
 	oauth_2: {
+		account: ['spreadsheet_id'] as const,
+	},
+	managed: {
 		account: ['spreadsheet_id'] as const,
 	},
 } as const satisfies PluginAuthConfig;
@@ -283,7 +287,9 @@ export function googlesheets<const T extends GoogleSheetsPluginOptions>(
 			tokenUrl: 'https://oauth2.googleapis.com/token',
 			scopes: [
 				'https://www.googleapis.com/auth/spreadsheets',
-				'https://www.googleapis.com/auth/drive.readonly',
+				// spreadsheets.delete issues DELETE /drive/v3/files/{id};
+				// drive.readonly cannot write.
+				'https://www.googleapis.com/auth/drive',
 			],
 			authParams: { access_type: 'offline', prompt: 'consent' },
 		},
@@ -306,6 +312,25 @@ export function googlesheets<const T extends GoogleSheetsPluginOptions>(
 					plugin: 'googlesheets',
 					tokenUrl: 'https://oauth2.googleapis.com/token',
 				});
+			}
+
+			// Corsair's own Google app: Hub holds the client secret, so the token
+			// comes from (and refreshes through) Hub rather than Google directly.
+			if (ctx.authType === 'managed') {
+				if (!ctx.hub) {
+					throw new Error(
+						'[auth-missing:googlesheets:managed]: Hub config is required for managed auth. Pass hub: { ... } to createCorsair().',
+					);
+				}
+				const managedContext = {
+					keys: ctx.keys,
+					hub: ctx.hub,
+					plugin: 'googlesheets',
+					tenantId: ctx.tenantId,
+				};
+				const result = await getManagedAccessToken(managedContext);
+				await attachManagedRefreshAuth(ctx, managedContext);
+				return result.accessToken;
 			}
 
 			throw new AuthMissingError('googlesheets', 'oauth_2');

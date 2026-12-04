@@ -291,11 +291,12 @@ const boxEndpointMeta = {
 	},
 	'files.delete': {
 		riskLevel: 'destructive',
-		description: 'Delete a Box file [DESTRUCTIVE]',
+		description: 'Delete a Box file',
 	},
 	'files.download': {
 		riskLevel: 'read',
-		description: 'Download the content of a Box file',
+		description:
+			'Download a file. A text file comes back as text, any other file as base64, up to about 700 KB; size and type are always returned.',
 	},
 	'files.search': {
 		riskLevel: 'read',
@@ -319,7 +320,7 @@ const boxEndpointMeta = {
 	},
 	'folders.delete': {
 		riskLevel: 'destructive',
-		description: 'Delete a Box folder [DESTRUCTIVE]',
+		description: 'Delete a Box folder',
 	},
 	'folders.search': {
 		riskLevel: 'read',

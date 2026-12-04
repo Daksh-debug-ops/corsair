@@ -14,6 +14,7 @@ import type {
 	RequiredPluginEndpointMeta,
 } from 'corsair/core';
 import { AuthMissingError } from 'corsair/core';
+import { resolveManagedAccessToken } from 'corsair/hub';
 import {
 	Forms,
 	Images,
@@ -122,7 +123,7 @@ export type TypeformBoundWebhooks = BindWebhooks<TypeformWebhooks>;
 // ── Plugin Options ────────────────────────────────────────────────────────────
 
 export type TypeformPluginOptions = {
-	authType?: PickAuth<'oauth_2'>;
+	authType?: PickAuth<'oauth_2' | 'managed'>;
 	/** Optional access token (overrides key manager) */
 	key?: string;
 	/** Optional webhook secret for signature verification */
@@ -368,7 +369,7 @@ const typeformEndpointMeta = {
 	},
 	'forms.delete': {
 		riskLevel: 'destructive',
-		description: 'Permanently delete a form [DESTRUCTIVE]',
+		description: 'Permanently delete a form',
 	},
 	'forms.getMessages': {
 		riskLevel: 'read',
@@ -384,7 +385,7 @@ const typeformEndpointMeta = {
 	},
 	'responses.delete': {
 		riskLevel: 'destructive',
-		description: 'Delete specific responses from a form [DESTRUCTIVE]',
+		description: 'Delete specific responses from a form',
 	},
 	'responses.getAllFiles': {
 		riskLevel: 'read',
@@ -406,7 +407,7 @@ const typeformEndpointMeta = {
 	},
 	'workspaces.delete': {
 		riskLevel: 'destructive',
-		description: 'Permanently delete a workspace [DESTRUCTIVE]',
+		description: 'Permanently delete a workspace',
 	},
 	'images.list': {
 		riskLevel: 'read',
@@ -415,7 +416,7 @@ const typeformEndpointMeta = {
 	'images.create': { riskLevel: 'write', description: 'Upload a new image' },
 	'images.delete': {
 		riskLevel: 'destructive',
-		description: 'Permanently delete an image [DESTRUCTIVE]',
+		description: 'Permanently delete an image',
 	},
 	'images.getBySize': {
 		riskLevel: 'read',
@@ -442,7 +443,7 @@ const typeformEndpointMeta = {
 	},
 	'themes.delete': {
 		riskLevel: 'destructive',
-		description: 'Permanently delete a theme [DESTRUCTIVE]',
+		description: 'Permanently delete a theme',
 	},
 	'webhooksConfig.list': {
 		riskLevel: 'read',
@@ -458,7 +459,7 @@ const typeformEndpointMeta = {
 	},
 	'webhooksConfig.delete': {
 		riskLevel: 'destructive',
-		description: 'Delete a webhook configuration [DESTRUCTIVE]',
+		description: 'Delete a webhook configuration',
 	},
 	'videos.upload': {
 		riskLevel: 'write',
@@ -481,6 +482,9 @@ const typeformWebhookSchemas = {
 
 export const typeformAuthConfig = {
 	oauth_2: {
+		account: ['form_id'] as const,
+	},
+	managed: {
 		account: ['form_id'] as const,
 	},
 } as const satisfies PluginAuthConfig;
@@ -514,6 +518,28 @@ export function typeform<const T extends TypeformPluginOptions>(
 	return {
 		id: 'typeform',
 		authConfig: typeformAuthConfig,
+		oauthConfig: {
+			providerName: 'Typeform',
+			authUrl: 'https://api.typeform.com/oauth/authorize',
+			tokenUrl: 'https://api.typeform.com/oauth/token',
+			scopes: [
+				'accounts:read',
+				'forms:read',
+				'forms:write',
+				'responses:read',
+				'responses:write',
+				'webhooks:read',
+				'webhooks:write',
+				'workspaces:read',
+				'workspaces:write',
+				'images:read',
+				'images:write',
+				'themes:read',
+				'themes:write',
+				'offline',
+			],
+			tokenAuthMethod: 'body',
+		},
 		schema: TypeformSchema,
 		options: options,
 		hooks: options.hooks,
@@ -559,6 +585,10 @@ export function typeform<const T extends TypeformPluginOptions>(
 					throw new AuthMissingError('typeform', 'oauth_2');
 				}
 				return res;
+			}
+
+			if (ctx.authType === 'managed') {
+				return resolveManagedAccessToken(ctx, 'typeform');
 			}
 
 			throw new AuthMissingError('typeform', 'oauth_2');

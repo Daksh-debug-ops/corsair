@@ -6,11 +6,28 @@ import * as crypto from 'node:crypto';
 // without creating circular dependencies.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export type OAuthState = { plugin: string; tenantId: string; iat: number };
+/** Add account, or reconnect one by its id, ref or label. */
+export type OAuthAccountTarget = { add: true } | { reconnect: string };
 
-export function encodeOAuthState(plugin: string, tenantId: string): string {
+export type OAuthState = {
+	plugin: string;
+	tenantId: string;
+	iat: number;
+	account?: OAuthAccountTarget;
+};
+
+export function encodeOAuthState(
+	plugin: string,
+	tenantId: string,
+	account?: OAuthAccountTarget,
+): string {
 	return Buffer.from(
-		JSON.stringify({ plugin, tenantId, iat: Date.now() }),
+		JSON.stringify({
+			plugin,
+			tenantId,
+			iat: Date.now(),
+			...(account && { account }),
+		}),
 	).toString('base64url');
 }
 
@@ -48,6 +65,11 @@ export function decodeOAuthState(
 }
 
 export function signState(payload: string, kek: string): string {
+	if (!kek) {
+		throw new Error(
+			'OAuth state signing requires a configured kek. Pass kek to createCorsair().',
+		);
+	}
 	const sig = crypto
 		.createHmac('sha256', kek)
 		.update(payload)
@@ -61,6 +83,9 @@ export function verifyAndDecodeState(
 	signed: string,
 	kek: string,
 ): OAuthState | null {
+	// An empty kek must never verify — otherwise a state signed with '' would be
+	// accepted as valid. Reject rather than compute an HMAC over an empty key.
+	if (!kek) return null;
 	const dotIdx = signed.lastIndexOf('.');
 	if (dotIdx === -1) return null;
 	const payload = signed.slice(0, dotIdx);

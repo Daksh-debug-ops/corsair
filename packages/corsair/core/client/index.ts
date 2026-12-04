@@ -7,7 +7,15 @@ import type {
 	PluginEntityClients,
 } from '../../db/orm';
 import type { HubConfig } from '../../hub';
-import { resolveIntegrationAccountIds } from '../account-lookup';
+import type { AccountSummary } from '../account-lookup';
+import {
+	AccountSelectionError,
+	accountNames,
+	answersTo,
+	fanOutAccounts,
+	listAccountSummaries,
+	resolveIntegrationAccountIds,
+} from '../account-lookup';
 import {
 	createAccountKeyManager,
 	createIntegrationKeyManager,
@@ -25,7 +33,9 @@ import { bindEndpointsRecursively } from '../endpoints/bind';
 import type { CorsairErrorHandler } from '../errors';
 import type { CorsairInternalConfig } from '../index';
 import type { CorsairManageNamespace } from '../management';
-import type { CorsairPermissionsNamespace } from '../permissions';
+import { DB_METHOD_RISK } from '../management/db';
+import type { AccountNames, CorsairPermissionsNamespace } from '../permissions';
+import { assertModeAllows, hasAccountModes } from '../permissions';
 import type {
 	CorsairKeyBuilderBase,
 	CorsairManualConfig,
@@ -37,6 +47,7 @@ import type {
 	PermissionPolicy,
 } from '../plugins';
 import { ensureTenantProvisioned } from '../tenant-provision';
+import { managedPricingDisablesWebhooks } from '../utils/plugin-auth';
 import type {
 	BindWebhooks,
 	CorsairWebhookTenantMatcher,
@@ -160,9 +171,10 @@ type InferPluginNamespace<P extends CorsairPlugin> = P extends CorsairPlugin<
 							 */
 							pluginTenantWebhookMatcher?: CorsairWebhookTenantMatcher;
 						}
-					: {}) &
-				// Account-level keys (per-tenant secrets like bot_token, api_key, access_token)
-				(ExtractAuthType<
+					: {}) & {
+					accounts: { list(): Promise<AccountSummary[]> };
+				} & (ExtractAuthType<
+					// Account-level keys (per-tenant secrets like bot_token, api_key, access_token)
 					InferPluginOptions<P>,
 					InferDefaultAuthType<P>
 				> extends AuthTypes
@@ -231,7 +243,13 @@ export type CorsairClient<Plugins extends readonly CorsairPlugin[]> =
  * Also includes integration-level `keys` for managing shared secrets (OAuth2 client credentials, etc.)
  */
 export type CorsairTenantWrapper<Plugins extends readonly CorsairPlugin[]> = {
-	withTenant: (tenantId: string) => CorsairClient<Plugins>;
+	withTenant: (
+		tenantId: string,
+		options?: {
+			accounts?: { [P in Plugins[number]['id']]?: string };
+			connectLinks?: WithTenantOptions['connectLinks'];
+		},
+	) => CorsairClient<Plugins>;
 	/**
 	 * Integration-level key managers for each plugin.
 	 * Used to manage secrets shared across all tenants (e.g., OAuth2 client_id, client_secret).
@@ -280,21 +298,44 @@ export type CorsairSingleTenantClient<
 
 /**
  * Creates a cached account ID resolver for a specific tenant and integration.
- * The account ID is lazily fetched on first access and cached for subsequent calls.
+ * A bound account's row id is pinned and re-validated on each call.
  */
 function createAccountIdResolver(
 	database: CorsairDatabase | undefined,
 	integrationName: string,
 	tenantId: string,
 	ensureProvisioned?: () => Promise<void>,
+	account?: { ref?: string; kek: string },
 ): () => Promise<string> {
 	let cachedAccountId: string | null = null;
 
 	return async () => {
-		if (cachedAccountId) return cachedAccountId;
-
 		if (!database) {
 			throw new Error('Database not configured');
+		}
+		// A bound ref is pinned by row id, but the row can be disconnected and
+		// reconnected under a new id, so confirm it still exists each call.
+		if (cachedAccountId && !account?.ref) return cachedAccountId;
+		if (cachedAccountId) {
+			const live = await database.db
+				.selectFrom('corsair_accounts')
+				.select(['id', 'config', 'dek'])
+				.where('id', '=', cachedAccountId)
+				.where('tenant_id', '=', tenantId)
+				.executeTakeFirst();
+			// The row may since belong to someone else (a reconnect with
+			// multi-account off), so it must still answer to the bound ref.
+			if (
+				live &&
+				account?.ref &&
+				(await answersTo(live, account.ref, account.kek))
+			) {
+				return cachedAccountId;
+			}
+			cachedAccountId = null;
+		}
+		if (account?.ref && !account.kek) {
+			throw new Error('Selecting an account requires a kek');
 		}
 
 		const { accountId } = await resolveIntegrationAccountIds({
@@ -302,8 +343,11 @@ function createAccountIdResolver(
 			integrationName,
 			tenantId,
 			ensureProvisioned,
+			account,
 		});
 
+		// An unbound scope re-resolves each call so a later second account is seen.
+		if (account && !account.ref) return accountId;
 		cachedAccountId = accountId;
 		return cachedAccountId;
 	};
@@ -319,6 +363,59 @@ function createAccountIdResolver(
  * @param dataSchema - The Zod schema for data validation
  * @returns An entity client with CRUD operations
  */
+type EntityClient = PluginEntityClient<ZodTypeAny>;
+
+// These reach the database without passing through the binding layer, so the
+// mode is checked here.
+function guardEntityClients(
+	pluginId: string,
+	clients: Record<string, EntityClient>,
+	// Bound to one account: judge by its own mode rather than the strictest.
+	names?: () => Promise<AccountNames>,
+): Record<string, EntityClient> {
+	const guarded: Record<string, EntityClient> = {};
+	for (const [entityType, client] of Object.entries(clients)) {
+		guarded[entityType] = new Proxy(client, {
+			get(target, method) {
+				// Two casts a Proxy cannot avoid: `get` is handed `string | symbol`,
+				// and wrapping a method generically means describing it as callable.
+				// Both are checked below before anything is invoked.
+				const value = target[method as keyof EntityClient];
+				if (typeof method !== 'string' || typeof value !== 'function') {
+					return value;
+				}
+				// hasOwn, not a plain lookup: inherited keys would read as methods.
+				const risk = Object.hasOwn(DB_METHOD_RISK, method)
+					? DB_METHOD_RISK[method]
+					: undefined;
+				if (!risk) return value;
+				const call = value as (
+					...args: Parameters<typeof value>
+				) => ReturnType<typeof value>;
+				// async: these methods reject, so a sync throw would slip past a
+				// caller that only attached a .catch().
+				return async (...args: Parameters<typeof call>) => {
+					assertModeAllows(
+						`${pluginId}.db.${entityType}.${method}`,
+						risk,
+						pluginId,
+						names && hasAccountModes(pluginId)
+							? await names()
+									.then((n) => (n.ref ? n : undefined))
+									.catch((err) => {
+										if (err instanceof AccountSelectionError) throw err;
+										return undefined;
+									})
+							: undefined,
+					);
+					return call.apply(target, args);
+				};
+			},
+		});
+	}
+	return guarded;
+}
+
 function createEntityClient(
 	database: CorsairDatabase | undefined,
 	getAccountId: () => Promise<string>,
@@ -370,6 +467,25 @@ export type BuildCorsairClientOptions = {
 	hubConfig?: HubConfig;
 	/** Internal config for lazy tenant provisioning on first use. */
 	internalConfig?: CorsairInternalConfig;
+	/** Per-plugin account refs from withTenant. Present (even empty) = strict account selection. */
+	accounts?: WithTenantOptions['accounts'];
+	/** From withTenant; false stops auth failures minting connect links. */
+	connectLinks?: WithTenantOptions['connectLinks'];
+};
+
+/** Options of `withTenant`. */
+export type WithTenantOptions = {
+	/** Per-plugin account refs. */
+	accounts?: Record<string, string | undefined>;
+	/**
+	 * Whether a call that finds its app unconnected mints a connect link for the
+	 * person (default true). Pass false for callers that can't show one, such as
+	 * background jobs: the call still fails with AuthMissingError, without a
+	 * link, and Hub's hourly link allowance isn't spent. Local clients only: a
+	 * cloud client refuses false, since the cloud instance decides from the
+	 * caller's role.
+	 */
+	connectLinks?: boolean;
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -397,6 +513,8 @@ export function buildCorsairClient<
 		manualConfig,
 		hubConfig,
 		internalConfig,
+		accounts,
+		connectLinks,
 	} = options;
 
 	// Canonical tenant scope for this client. Single-tenant clients pass no
@@ -408,6 +526,19 @@ export function buildCorsairClient<
 	const ensureProvisioned =
 		internalConfig && database
 			? () => ensureTenantProvisioned(internalConfig, effectiveTenantId)
+			: undefined;
+
+	for (const id of Object.keys(accounts ?? {})) {
+		if (!plugins.some((p) => p.id === id)) {
+			throw new Error(`withTenant: no plugin "${id}"`);
+		}
+	}
+
+	// Off: one account per plugin, so an unbound plugin just uses the oldest.
+	const multiAccount = internalConfig?.multiAccount === true;
+	const accountScope = (pluginId: string) =>
+		accounts && (multiAccount || accounts[pluginId])
+			? { ref: accounts[pluginId] }
 			: undefined;
 
 	const apiUnsafe: Record<string, Record<string, unknown>> = {};
@@ -427,11 +558,43 @@ export function buildCorsairClient<
 			plugin.id,
 			effectiveTenantId,
 			ensureProvisioned,
+			accountScope(plugin.id) && {
+				ref: accounts?.[plugin.id],
+				kek: kek ?? '',
+			},
 		);
+
+		// api.db reads span every account of an unbound plugin; ctx.db stays strict.
+		const fanOut =
+			multiAccount && database && kek && accounts && !accounts[plugin.id]
+				? () =>
+						fanOutAccounts({
+							db: database.db,
+							kek,
+							integrationName: plugin.id,
+							tenantId: effectiveTenantId,
+						})
+				: undefined;
+
+		apiUnsafe[plugin.id]!.accounts = {
+			list: async () =>
+				database
+					? listAccountSummaries({
+							db: database.db,
+							kek: kek ?? '',
+							integrationName: plugin.id,
+							tenantId: effectiveTenantId,
+						})
+					: [],
+		};
 
 		// Create typed entity clients from plugin schema, nested under `db`
 		if (schema?.entities) {
-			const dbClients: Record<string, unknown> = {};
+			const apiClients: Record<string, EntityClient> = {};
+			const dbClients: Record<string, EntityClient> = {};
+			const atRest = internalConfig?.encryptDataAtRest
+				? { encryptDataAtRest: true as const, kek: kek ?? '' }
+				: undefined;
 			for (const [entityTypeName, dataSchema] of Object.entries(
 				schema.entities,
 			)) {
@@ -442,6 +605,7 @@ export function buildCorsairClient<
 							entityTypeName,
 							schema.version,
 							dataSchema,
+							atRest,
 						)
 					: createEntityClient(
 							undefined,
@@ -451,9 +615,29 @@ export function buildCorsairClient<
 							dataSchema,
 						);
 				dbClients[entityTypeName] = entityClient;
+				apiClients[entityTypeName] =
+					database && fanOut
+						? createKyselyEntityClient(
+								database.db,
+								getAccountId,
+								entityTypeName,
+								schema.version,
+								dataSchema,
+								atRest,
+								fanOut,
+							)
+						: entityClient;
 			}
+			// ctx.db stays raw: an endpoint body runs once the guard has cleared
+			// it, and re-checking its writes would ask for a second approval.
 			pluginEntitiesUnsafe[plugin.id]!.db = dbClients;
-			apiUnsafe[plugin.id]!.db = dbClients;
+			apiUnsafe[plugin.id]!.db = guardEntityClients(
+				plugin.id,
+				apiClients,
+				database && accounts?.[plugin.id]
+					? async () => accountNames(database.db, await getAccountId(), kek)
+					: undefined,
+			);
 		}
 
 		// Create account-level key manager BEFORE binding endpoints so keyBuilder can access it
@@ -475,6 +659,7 @@ export function buildCorsairClient<
 				database,
 				extraAccountFields,
 				ensureProvisioned,
+				account: accountScope(plugin.id),
 			});
 			apiUnsafe[plugin.id]!.keys = accountKeyManager;
 		}
@@ -491,16 +676,25 @@ export function buildCorsairClient<
 				: {}),
 			// Include tenantId in context for keyBuilder and webhook hooks
 			tenantId: effectiveTenantId,
+			...(internalConfig?.encryptDataAtRest
+				? { encryptDataAtRest: true, kek }
+				: {}),
 			...(hubConfig ? { hub: hubConfig } : {}),
 		};
 
 		const endpoints = plugin.endpoints ?? {};
 		const hooks = plugin.hooks;
 
-		// Combine plugin and root error handlers, plugin handlers first for priority
+		// Combine plugin and root error handlers, plugin handlers first for
+		// priority. Spreading root first would put root-only keys ahead of the
+		// plugin's own, so a root handler would win over the plugin's match.
 		const allErrorHandlers = {
-			...rootErrorHandlers,
 			...plugin.errorHandlers,
+			...Object.fromEntries(
+				Object.entries(rootErrorHandlers ?? {}).filter(
+					([name]) => !(name in (plugin.errorHandlers ?? {})),
+				),
+			),
 		};
 
 		// Create bound endpoints under `api` (supports nested structures)
@@ -512,7 +706,11 @@ export function buildCorsairClient<
 		const pluginPermsConfig = (
 			plugin.options as Record<string, unknown> | undefined
 		)?.permissions as
-			| { mode: PermissionMode; overrides?: Record<string, PermissionPolicy> }
+			| {
+					mode: PermissionMode;
+					overrides?: Record<string, PermissionPolicy>;
+					accounts?: Record<string, PermissionMode>;
+			  }
 			| undefined;
 
 		bindEndpointsRecursively({
@@ -544,6 +742,8 @@ export function buildCorsairClient<
 			kek,
 			allPlugins: plugins,
 			multiTenancy: internalConfig?.multiTenancy,
+			encryptDataAtRest: internalConfig?.encryptDataAtRest === true,
+			connectLinks,
 		});
 
 		if (Object.keys(boundTree).length > 0) {
@@ -558,7 +758,10 @@ export function buildCorsairClient<
 			| Record<string, unknown>
 			| undefined;
 
-		if (Object.keys(webhooks).length > 0) {
+		if (
+			Object.keys(webhooks).length > 0 &&
+			!managedPricingDisablesWebhooks(pluginOptions?.authType)
+		) {
 			const boundWebhooks: Record<string, unknown> = {};
 			bindWebhooksRecursively({
 				webhooks,

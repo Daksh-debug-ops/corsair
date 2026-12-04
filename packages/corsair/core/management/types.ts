@@ -9,6 +9,9 @@ export type Tenant = {
 	id: string;
 	accounts: Array<{
 		integrationName: string;
+		accountId: string;
+		ref?: string;
+		label?: string;
 		hasCredentials: boolean;
 	}>;
 	connectedPlugins: string[];
@@ -30,12 +33,30 @@ export type PluginInfo = {
 	} | null;
 };
 
+/**
+ * Where a single plugin stands for a tenant:
+ * - `connected` — a usable credential is stored; calls go through.
+ * - `missing_credentials` — the plugin is configured but the tenant hasn't
+ *   authorized it (or the stored credential can no longer be used).
+ * - `not_connected` — the plugin isn't set up for this tenant at all.
+ */
 export type PluginConnectionState =
 	| 'connected'
 	| 'missing_credentials'
 	| 'not_connected';
 
+/** Per-plugin connection state for a tenant, keyed by plugin id, e.g.
+ * `{ linear: 'connected', slack: 'not_connected' }`. */
 export type ConnectionStatus = Record<string, PluginConnectionState>;
+
+/** A live connect-request — the client reads this on-demand to drive the dialog. */
+export type ConnectRequest = {
+	plugin: string;
+	connectUrl: string;
+	requestedAt: string;
+	/** The tenant the server resolved this request under, so the client can scope. */
+	tenantId: string;
+};
 
 export type ManagementOk = { ok: true };
 
@@ -61,6 +82,8 @@ export type CreateConnectLinkInput = {
 export type ConnectLink = {
 	connectUrl: string;
 	expiresAt?: string;
+	/** The tenant the link connects, so the client scopes the flow to it. */
+	tenantId: string;
 };
 
 export type ResolvedConnectLink = {
@@ -83,4 +106,18 @@ export type OAuthCallbackInput = {
 export type OAuthCallbackResult = {
 	plugin: string;
 	tenantId: string;
+};
+
+export type DisconnectInput = {
+	/** Plugin whose connection to remove for the tenant. */
+	plugin: string;
+	tenantId?: string;
+	/** Remove only this account (row id, provider id or label); omit for all. */
+	account?: string;
+};
+
+export type DisconnectResult = {
+	ok: true;
+	/** `true` if a stored connection was removed; `false` if there was none. */
+	disconnected: boolean;
 };

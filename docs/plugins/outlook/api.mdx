@@ -1,9 +1,8 @@
 ---
-title: API
-description: "API reference for Outlook: every `outlook.api.*` operation with input and output types."
+title: "Outlook API reference"
+sidebarTitle: "API"
+description: "API reference for the Outlook plugin in Corsair: every `outlook.api.*` operation with its input and output types, taken from the plugin's Zod schemas."
 ---
-
-Every `outlook.api.*` operation is listed below with parameter shapes and return types from the plugin Zod schemas.
 
 <Info>
 **New to Corsair?** See [API access](/concepts/api), [authentication](/concepts/auth), and [error handling](/concepts/error-handling).
@@ -73,7 +72,7 @@ await corsair.outlook.api.calendars.create({});
 
 `calendars.delete`
 
-Delete a calendar [DESTRUCTIVE]
+Delete a calendar
 
 **Risk:** `destructive`
 
@@ -276,17 +275,17 @@ await corsair.outlook.api.contacts.create({});
 | `displayName` | `string` | No | — |
 | `givenName` | `string` | No | — |
 | `surname` | `string` | No | — |
-| `middleName` | `string` | No | — |
-| `nickName` | `string` | No | — |
+| `middleName` | `string \| null` | No | — |
+| `nickName` | `string \| null` | No | — |
 | `emailAddresses` | `object[]` | No | — |
-| `mobilePhone` | `string` | No | — |
+| `mobilePhone` | `string \| null` | No | — |
 | `homePhones` | `string[]` | No | — |
 | `businessPhones` | `string[]` | No | — |
-| `jobTitle` | `string` | No | — |
-| `companyName` | `string` | No | — |
-| `department` | `string` | No | — |
-| `officeLocation` | `string` | No | — |
-| `birthday` | `string` | No | — |
+| `jobTitle` | `string \| null` | No | — |
+| `companyName` | `string \| null` | No | — |
+| `department` | `string \| null` | No | — |
+| `officeLocation` | `string \| null` | No | — |
+| `birthday` | `string \| null` | No | — |
 | `personalNotes` | `string` | No | — |
 | `parentFolderId` | `string` | No | — |
 | `createdDateTime` | `string` | No | — |
@@ -314,7 +313,7 @@ await corsair.outlook.api.contacts.create({});
 
 `contacts.delete`
 
-Delete a contact [DESTRUCTIVE]
+Delete a contact
 
 **Risk:** `destructive`
 
@@ -468,17 +467,17 @@ await corsair.outlook.api.contacts.update({});
 | `displayName` | `string` | No | — |
 | `givenName` | `string` | No | — |
 | `surname` | `string` | No | — |
-| `middleName` | `string` | No | — |
-| `nickName` | `string` | No | — |
+| `middleName` | `string \| null` | No | — |
+| `nickName` | `string \| null` | No | — |
 | `emailAddresses` | `object[]` | No | — |
-| `mobilePhone` | `string` | No | — |
+| `mobilePhone` | `string \| null` | No | — |
 | `homePhones` | `string[]` | No | — |
 | `businessPhones` | `string[]` | No | — |
-| `jobTitle` | `string` | No | — |
-| `companyName` | `string` | No | — |
-| `department` | `string` | No | — |
-| `officeLocation` | `string` | No | — |
-| `birthday` | `string` | No | — |
+| `jobTitle` | `string \| null` | No | — |
+| `companyName` | `string \| null` | No | — |
+| `department` | `string \| null` | No | — |
+| `officeLocation` | `string \| null` | No | — |
+| `birthday` | `string \| null` | No | — |
 | `personalNotes` | `string` | No | — |
 | `parentFolderId` | `string` | No | — |
 | `createdDateTime` | `string` | No | — |
@@ -616,16 +615,16 @@ await corsair.outlook.api.events.create({});
 | `webLink` | `string` | No | — |
 | `changeKey` | `string` | No | — |
 | `categories` | `string[]` | No | — |
-| `recurrence` | `object` | No | — |
-| `responseStatus` | `object` | No | — |
+| `recurrence` | `Record<string, any> \| null` | No | — |
+| `responseStatus` | `Record<string, any>` | No | — |
 | `responseRequested` | `boolean` | No | — |
-| `seriesMasterId` | `string` | No | — |
-| `transactionId` | `string` | No | — |
+| `seriesMasterId` | `string \| null` | No | — |
+| `transactionId` | `string \| null` | No | — |
 | `createdDateTime` | `string` | No | — |
 | `lastModifiedDateTime` | `string` | No | — |
-| `onlineMeeting` | `object` | No | — |
+| `onlineMeeting` | `object \| null` | No | — |
 | `onlineMeetingProvider` | `string` | No | — |
-| `onlineMeetingUrl` | `string` | No | — |
+| `onlineMeetingUrl` | `string \| null` | No | — |
 | `reminderMinutesBeforeStart` | `number` | No | — |
 | `allowNewTimeProposals` | `boolean` | No | — |
 | `hasAttachments` | `boolean` | No | — |
@@ -667,8 +666,7 @@ await corsair.outlook.api.events.create({});
 ```ts
 {
   displayName?: string,
-  address?: {
-  }
+  address?: Record<string, any>
 }
 ```
 </Accordion>
@@ -678,8 +676,7 @@ await corsair.outlook.api.events.create({});
 ```ts
 {
   displayName?: string,
-  address?: {
-  }
+  address?: Record<string, any>
 }[]
 ```
 </Accordion>
@@ -689,8 +686,7 @@ await corsair.outlook.api.events.create({});
 ```ts
 {
   type?: string,
-  status?: {
-  },
+  status?: Record<string, any>,
   emailAddress?: {
     name?: string,
     address?: string
@@ -709,22 +705,6 @@ await corsair.outlook.api.events.create({});
 ```
 </Accordion>
 
-<Accordion title="recurrence full type">
-
-```ts
-{
-}
-```
-</Accordion>
-
-<Accordion title="responseStatus full type">
-
-```ts
-{
-}
-```
-</Accordion>
-
 <Accordion title="onlineMeeting full type">
 
 ```ts
@@ -732,7 +712,7 @@ await corsair.outlook.api.events.create({});
   joinUrl?: string,
   conferenceId?: string,
   tollNumber?: string
-}
+} | null
 ```
 </Accordion>
 </AccordionGroup>
@@ -761,17 +741,7 @@ await corsair.outlook.api.events.decline({});
 | `comment` | `string` | No | — |
 | `user_id` | `string` | No | — |
 | `sendResponse` | `boolean` | No | — |
-| `proposedNewTime` | `object` | No | — |
-
-<AccordionGroup>
-<Accordion title="proposedNewTime full type">
-
-```ts
-{
-}
-```
-</Accordion>
-</AccordionGroup>
+| `proposedNewTime` | `Record<string, any>` | No | — |
 
 
 
@@ -790,7 +760,7 @@ await corsair.outlook.api.events.decline({});
 
 `events.delete`
 
-Delete a calendar event [DESTRUCTIVE]
+Delete a calendar event
 
 **Risk:** `destructive`
 
@@ -834,41 +804,15 @@ await corsair.outlook.api.events.findMeetingTimes({});
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | `user_id` | `string` | No | — |
-| `attendees` | `object[]` | No | — |
-| `timeConstraint` | `object` | No | — |
-| `locationConstraint` | `object` | No | — |
+| `attendees` | `Record<string, any>[]` | No | — |
+| `timeConstraint` | `Record<string, any>` | No | — |
+| `locationConstraint` | `Record<string, any>` | No | — |
 | `meetingDuration` | `string` | No | — |
 | `maxCandidates` | `number` | No | — |
 | `isOrganizerOptional` | `boolean` | No | — |
 | `returnSuggestionReasons` | `boolean` | No | — |
 | `minimumAttendeePercentage` | `number` | No | — |
 | `prefer_timezone` | `string` | No | — |
-
-<AccordionGroup>
-<Accordion title="attendees full type">
-
-```ts
-{
-}[]
-```
-</Accordion>
-
-<Accordion title="timeConstraint full type">
-
-```ts
-{
-}
-```
-</Accordion>
-
-<Accordion title="locationConstraint full type">
-
-```ts
-{
-}
-```
-</Accordion>
-</AccordionGroup>
 
 
 
@@ -901,8 +845,7 @@ await corsair.outlook.api.events.findMeetingTimes({});
   attendeeAvailability?: {
     attendee?: {
       type?: string,
-      status?: {
-      },
+      status?: Record<string, any>,
       emailAddress?: {
         name?: string,
         address?: string
@@ -912,8 +855,7 @@ await corsair.outlook.api.events.findMeetingTimes({});
   }[],
   locations?: {
     displayName?: string,
-    address?: {
-    }
+    address?: Record<string, any>
   }[]
 }[]
 ```
@@ -974,16 +916,16 @@ await corsair.outlook.api.events.get({});
 | `webLink` | `string` | No | — |
 | `changeKey` | `string` | No | — |
 | `categories` | `string[]` | No | — |
-| `recurrence` | `object` | No | — |
-| `responseStatus` | `object` | No | — |
+| `recurrence` | `Record<string, any> \| null` | No | — |
+| `responseStatus` | `Record<string, any>` | No | — |
 | `responseRequested` | `boolean` | No | — |
-| `seriesMasterId` | `string` | No | — |
-| `transactionId` | `string` | No | — |
+| `seriesMasterId` | `string \| null` | No | — |
+| `transactionId` | `string \| null` | No | — |
 | `createdDateTime` | `string` | No | — |
 | `lastModifiedDateTime` | `string` | No | — |
-| `onlineMeeting` | `object` | No | — |
+| `onlineMeeting` | `object \| null` | No | — |
 | `onlineMeetingProvider` | `string` | No | — |
-| `onlineMeetingUrl` | `string` | No | — |
+| `onlineMeetingUrl` | `string \| null` | No | — |
 | `reminderMinutesBeforeStart` | `number` | No | — |
 | `allowNewTimeProposals` | `boolean` | No | — |
 | `hasAttachments` | `boolean` | No | — |
@@ -1025,8 +967,7 @@ await corsair.outlook.api.events.get({});
 ```ts
 {
   displayName?: string,
-  address?: {
-  }
+  address?: Record<string, any>
 }
 ```
 </Accordion>
@@ -1036,8 +977,7 @@ await corsair.outlook.api.events.get({});
 ```ts
 {
   displayName?: string,
-  address?: {
-  }
+  address?: Record<string, any>
 }[]
 ```
 </Accordion>
@@ -1047,8 +987,7 @@ await corsair.outlook.api.events.get({});
 ```ts
 {
   type?: string,
-  status?: {
-  },
+  status?: Record<string, any>,
   emailAddress?: {
     name?: string,
     address?: string
@@ -1067,22 +1006,6 @@ await corsair.outlook.api.events.get({});
 ```
 </Accordion>
 
-<Accordion title="recurrence full type">
-
-```ts
-{
-}
-```
-</Accordion>
-
-<Accordion title="responseStatus full type">
-
-```ts
-{
-}
-```
-</Accordion>
-
 <Accordion title="onlineMeeting full type">
 
 ```ts
@@ -1090,7 +1013,7 @@ await corsair.outlook.api.events.get({});
   joinUrl?: string,
   conferenceId?: string,
   tollNumber?: string
-}
+} | null
 ```
 </Accordion>
 </AccordionGroup>
@@ -1103,7 +1026,7 @@ await corsair.outlook.api.events.get({});
 
 `events.getSchedule`
 
-Get free/busy schedule for a calendar
+Free/busy for the listed schedules (email addresses), not event details. startTime and endTime are &#123;dateTime, timeZone&#125; objects.
 
 **Risk:** `read`
 
@@ -1116,9 +1039,9 @@ await corsair.outlook.api.events.getSchedule({});
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | `calendar_id` | `string` | Yes | — |
-| `schedules` | `string[]` | Yes | — |
-| `startTime` | `object` | Yes | — |
-| `endTime` | `object` | Yes | — |
+| `schedules` | `string[]` | Yes | Email addresses to check. |
+| `startTime` | `object` | Yes | &#123;"dateTime":"2025-06-03T09:00:00","timeZone":"Pacific Standard Time"&#125; |
+| `endTime` | `object` | Yes | &#123;"dateTime":"2025-06-03T18:00:00","timeZone":"Pacific Standard Time"&#125; |
 | `availabilityViewInterval` | `number` | No | — |
 
 <AccordionGroup>
@@ -1149,18 +1072,8 @@ await corsair.outlook.api.events.getSchedule({});
 
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
-| `value` | `object[]` | No | — |
+| `value` | `Record<string, any>[]` | No | — |
 | `@odata.context` | `string` | No | — |
-
-<AccordionGroup>
-<Accordion title="value full type">
-
-```ts
-{
-}[]
-```
-</Accordion>
-</AccordionGroup>
 
 
 
@@ -1170,7 +1083,7 @@ await corsair.outlook.api.events.getSchedule({});
 
 `events.list`
 
-List calendar events
+Single events and series masters; with expand_recurring_events it lists the occurrences between start_datetime and end_datetime, one page at a time (next skip is in @odata.nextLink). Times are UTC unless timezone is set.
 
 **Risk:** `read`
 
@@ -1189,8 +1102,10 @@ await corsair.outlook.api.events.list({});
 | `orderby` | `string[]` | No | — |
 | `top` | `number` | No | — |
 | `skip` | `number` | No | — |
-| `timezone` | `string` | No | — |
-| `expand_recurring_events` | `boolean` | No | — |
+| `timezone` | `string` | No | Windows time zone name such as "Pacific Standard Time", sent as the Prefer header. Times are UTC if omitted. |
+| `expand_recurring_events` | `boolean` | No | Lists each occurrence of a recurring event (calendarView). Needs start_datetime and end_datetime. |
+| `start_datetime` | `string` | No | ISO 8601 with offset, e.g. 2025-06-01T00:00:00Z. Window start; goes with expand_recurring_events. |
+| `end_datetime` | `string` | No | ISO 8601 with offset, e.g. 2025-06-30T00:00:00Z. Window end; goes with expand_recurring_events. |
 
 
 
@@ -1224,18 +1139,15 @@ await corsair.outlook.api.events.list({});
   },
   location?: {
     displayName?: string,
-    address?: {
-    }
+    address?: Record<string, any>
   },
   locations?: {
     displayName?: string,
-    address?: {
-    }
+    address?: Record<string, any>
   }[],
   attendees?: {
     type?: string,
-    status?: {
-    },
+    status?: Record<string, any>,
     emailAddress?: {
       name?: string,
       address?: string
@@ -1259,10 +1171,8 @@ await corsair.outlook.api.events.list({});
   webLink?: string,
   changeKey?: string,
   categories?: string[],
-  recurrence?: {
-  } | null,
-  responseStatus?: {
-  },
+  recurrence?: Record<string, any> | null,
+  responseStatus?: Record<string, any>,
   responseRequested?: boolean,
   seriesMasterId?: string | null,
   transactionId?: string | null,
@@ -1307,32 +1217,14 @@ await corsair.outlook.api.events.update({});
 | `event_id` | `string` | Yes | — |
 | `user_id` | `string` | No | — |
 | `subject` | `string` | No | — |
-| `body` | `object` | No | — |
+| `body` | `Record<string, any>` | No | — |
 | `start_datetime` | `string` | No | — |
 | `end_datetime` | `string` | No | — |
 | `time_zone` | `string` | No | — |
 | `location` | `string` | No | — |
-| `attendees` | `object[]` | No | — |
+| `attendees` | `Record<string, any>[]` | No | — |
 | `show_as` | `string` | No | — |
 | `categories` | `string[]` | No | — |
-
-<AccordionGroup>
-<Accordion title="body full type">
-
-```ts
-{
-}
-```
-</Accordion>
-
-<Accordion title="attendees full type">
-
-```ts
-{
-}[]
-```
-</Accordion>
-</AccordionGroup>
 
 
 
@@ -1364,16 +1256,16 @@ await corsair.outlook.api.events.update({});
 | `webLink` | `string` | No | — |
 | `changeKey` | `string` | No | — |
 | `categories` | `string[]` | No | — |
-| `recurrence` | `object` | No | — |
-| `responseStatus` | `object` | No | — |
+| `recurrence` | `Record<string, any> \| null` | No | — |
+| `responseStatus` | `Record<string, any>` | No | — |
 | `responseRequested` | `boolean` | No | — |
-| `seriesMasterId` | `string` | No | — |
-| `transactionId` | `string` | No | — |
+| `seriesMasterId` | `string \| null` | No | — |
+| `transactionId` | `string \| null` | No | — |
 | `createdDateTime` | `string` | No | — |
 | `lastModifiedDateTime` | `string` | No | — |
-| `onlineMeeting` | `object` | No | — |
+| `onlineMeeting` | `object \| null` | No | — |
 | `onlineMeetingProvider` | `string` | No | — |
-| `onlineMeetingUrl` | `string` | No | — |
+| `onlineMeetingUrl` | `string \| null` | No | — |
 | `reminderMinutesBeforeStart` | `number` | No | — |
 | `allowNewTimeProposals` | `boolean` | No | — |
 | `hasAttachments` | `boolean` | No | — |
@@ -1415,8 +1307,7 @@ await corsair.outlook.api.events.update({});
 ```ts
 {
   displayName?: string,
-  address?: {
-  }
+  address?: Record<string, any>
 }
 ```
 </Accordion>
@@ -1426,8 +1317,7 @@ await corsair.outlook.api.events.update({});
 ```ts
 {
   displayName?: string,
-  address?: {
-  }
+  address?: Record<string, any>
 }[]
 ```
 </Accordion>
@@ -1437,8 +1327,7 @@ await corsair.outlook.api.events.update({});
 ```ts
 {
   type?: string,
-  status?: {
-  },
+  status?: Record<string, any>,
   emailAddress?: {
     name?: string,
     address?: string
@@ -1457,22 +1346,6 @@ await corsair.outlook.api.events.update({});
 ```
 </Accordion>
 
-<Accordion title="recurrence full type">
-
-```ts
-{
-}
-```
-</Accordion>
-
-<Accordion title="responseStatus full type">
-
-```ts
-{
-}
-```
-</Accordion>
-
 <Accordion title="onlineMeeting full type">
 
 ```ts
@@ -1480,7 +1353,7 @@ await corsair.outlook.api.events.update({});
   joinUrl?: string,
   conferenceId?: string,
   tollNumber?: string
-}
+} | null
 ```
 </Accordion>
 </AccordionGroup>
@@ -1535,7 +1408,7 @@ await corsair.outlook.api.folders.create({});
 
 `folders.delete`
 
-Delete a mail folder [DESTRUCTIVE]
+Delete a mail folder
 
 **Risk:** `destructive`
 
@@ -1605,7 +1478,7 @@ await corsair.outlook.api.folders.get({});
 
 `folders.list`
 
-List mail folders
+Top-level mail folders only; nested folders are not listed. Use a folder id or a name like "inbox" as folder in messages.list.
 
 **Risk:** `read`
 
@@ -1624,7 +1497,7 @@ await corsair.outlook.api.folders.list({});
 | `top` | `number` | No | — |
 | `skip` | `number` | No | — |
 | `count` | `boolean` | No | — |
-| `include_hidden_folders` | `boolean` | No | — |
+| `include_hidden_folders` | `boolean` | No | Hidden folders are left out unless true. |
 
 
 
@@ -1725,18 +1598,10 @@ await corsair.outlook.api.messages.addAttachment({});
 | `contentId` | `string` | No | — |
 | `contentLocation` | `string` | No | — |
 | `isInline` | `boolean` | No | — |
-| `item` | `object` | No | — |
+| `item` | `Record<string, any>` | No | — |
 | `attachment` | `object` | No | — |
 
 <AccordionGroup>
-<Accordion title="item full type">
-
-```ts
-{
-}
-```
-</Accordion>
-
 <Accordion title="attachment full type">
 
 ```ts
@@ -1845,8 +1710,7 @@ await corsair.outlook.api.messages.batchUpdate({});
 ```ts
 {
   message_id: string,
-  patch: {
-  }
+  patch: Record<string, any>
 }[]
 ```
 </Accordion>
@@ -1903,17 +1767,7 @@ await corsair.outlook.api.messages.createDraft({});
 | `to_recipients` | `string[]` | No | — |
 | `cc_recipients` | `string[]` | No | — |
 | `bcc_recipients` | `string[]` | No | — |
-| `attachment` | `object` | No | — |
-
-<AccordionGroup>
-<Accordion title="attachment full type">
-
-```ts
-{
-}
-```
-</Accordion>
-</AccordionGroup>
+| `attachment` | `Record<string, any>` | No | — |
 
 
 
@@ -1944,12 +1798,12 @@ await corsair.outlook.api.messages.createDraft({});
 | `webLink` | `string` | No | — |
 | `changeKey` | `string` | No | — |
 | `categories` | `string[]` | No | — |
-| `flag` | `object` | No | — |
+| `flag` | `Record<string, any>` | No | — |
 | `internetMessageId` | `string` | No | — |
 | `conversationIndex` | `string` | No | — |
 | `inferenceClassification` | `string` | No | — |
-| `isReadReceiptRequested` | `boolean` | No | — |
-| `isDeliveryReceiptRequested` | `boolean` | No | — |
+| `isReadReceiptRequested` | `boolean \| null` | No | — |
+| `isDeliveryReceiptRequested` | `boolean \| null` | No | — |
 
 <AccordionGroup>
 <Accordion title="body full type">
@@ -2021,14 +1875,6 @@ await corsair.outlook.api.messages.createDraft({});
 }[]
 ```
 </Accordion>
-
-<Accordion title="flag full type">
-
-```ts
-{
-}
-```
-</Accordion>
 </AccordionGroup>
 
 
@@ -2039,7 +1885,7 @@ await corsair.outlook.api.messages.createDraft({});
 
 `messages.delete`
 
-Delete an email message [DESTRUCTIVE]
+Delete an email message
 
 **Risk:** `destructive`
 
@@ -2103,7 +1949,7 @@ await corsair.outlook.api.messages.forward({});
 
 `messages.get`
 
-Get an email message by ID
+Reads one message by id. Body is HTML. Attachments are not included and this plugin cannot download them; hasAttachments only says whether any non-inline attachment exists, so it is false for a message with only inline ones.
 
 **Risk:** `read`
 
@@ -2148,12 +1994,12 @@ await corsair.outlook.api.messages.get({});
 | `webLink` | `string` | No | — |
 | `changeKey` | `string` | No | — |
 | `categories` | `string[]` | No | — |
-| `flag` | `object` | No | — |
+| `flag` | `Record<string, any>` | No | — |
 | `internetMessageId` | `string` | No | — |
 | `conversationIndex` | `string` | No | — |
 | `inferenceClassification` | `string` | No | — |
-| `isReadReceiptRequested` | `boolean` | No | — |
-| `isDeliveryReceiptRequested` | `boolean` | No | — |
+| `isReadReceiptRequested` | `boolean \| null` | No | — |
+| `isDeliveryReceiptRequested` | `boolean \| null` | No | — |
 
 <AccordionGroup>
 <Accordion title="body full type">
@@ -2225,14 +2071,6 @@ await corsair.outlook.api.messages.get({});
 }[]
 ```
 </Accordion>
-
-<Accordion title="flag full type">
-
-```ts
-{
-}
-```
-</Accordion>
 </AccordionGroup>
 
 
@@ -2243,7 +2081,7 @@ await corsair.outlook.api.messages.get({});
 
 `messages.list`
 
-List email messages in a folder
+Lists messages from one folder, or the whole mailbox including Deleted Items when folder is unset. 10 per page unless top is set (max 1000). Take the next skip from @odata.nextLink; it can exceed top, so do not add top to skip.
 
 **Risk:** `read`
 
@@ -2256,14 +2094,14 @@ await corsair.outlook.api.messages.list({});
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | `user_id` | `string` | No | — |
-| `folder` | `string` | No | — |
-| `top` | `number` | No | — |
+| `folder` | `string` | No | Folder id or well-known name such as "inbox", "sentitems", "drafts" or "deleteditems". Unset covers the whole mailbox. |
+| `top` | `number` | No | Page size. Graph returns 10 if omitted; max 1000. |
 | `skip` | `number` | No | — |
 | `select` | `string[]` | No | — |
 | `orderby` | `string[]` | No | — |
 | `is_read` | `boolean` | No | — |
-| `subject` | `string` | No | — |
-| `subject_contains` | `string` | No | — |
+| `subject` | `string` | No | Exact match. An apostrophe in the value breaks the query; use messages.search for free text. |
+| `subject_contains` | `string` | No | An apostrophe in the value breaks the query; use messages.search for free text. |
 | `subject_startswith` | `string` | No | — |
 | `subject_endswith` | `string` | No | — |
 | `from_address` | `string` | No | — |
@@ -2271,12 +2109,12 @@ await corsair.outlook.api.messages.list({});
 | `importance` | `string` | No | — |
 | `categories` | `string[]` | No | — |
 | `conversationId` | `string` | No | — |
-| `sent_date_time_gt` | `string` | No | — |
-| `sent_date_time_lt` | `string` | No | — |
-| `received_date_time_ge` | `string` | No | — |
-| `received_date_time_gt` | `string` | No | — |
-| `received_date_time_le` | `string` | No | — |
-| `received_date_time_lt` | `string` | No | — |
+| `sent_date_time_gt` | `string` | No | ISO 8601 UTC such as 2025-01-31T00:00:00Z. |
+| `sent_date_time_lt` | `string` | No | ISO 8601 UTC such as 2025-01-31T00:00:00Z. |
+| `received_date_time_ge` | `string` | No | ISO 8601 UTC such as 2025-01-31T00:00:00Z. |
+| `received_date_time_gt` | `string` | No | ISO 8601 UTC such as 2025-01-31T00:00:00Z. |
+| `received_date_time_le` | `string` | No | ISO 8601 UTC such as 2025-01-31T00:00:00Z. |
+| `received_date_time_lt` | `string` | No | ISO 8601 UTC such as 2025-01-31T00:00:00Z. |
 
 
 
@@ -2337,8 +2175,7 @@ await corsair.outlook.api.messages.list({});
   webLink?: string,
   changeKey?: string,
   categories?: string[],
-  flag?: {
-  },
+  flag?: Record<string, any>,
   internetMessageId?: string,
   conversationIndex?: string,
   inferenceClassification?: string,
@@ -2402,12 +2239,12 @@ await corsair.outlook.api.messages.move({});
 | `webLink` | `string` | No | — |
 | `changeKey` | `string` | No | — |
 | `categories` | `string[]` | No | — |
-| `flag` | `object` | No | — |
+| `flag` | `Record<string, any>` | No | — |
 | `internetMessageId` | `string` | No | — |
 | `conversationIndex` | `string` | No | — |
 | `inferenceClassification` | `string` | No | — |
-| `isReadReceiptRequested` | `boolean` | No | — |
-| `isDeliveryReceiptRequested` | `boolean` | No | — |
+| `isReadReceiptRequested` | `boolean \| null` | No | — |
+| `isDeliveryReceiptRequested` | `boolean \| null` | No | — |
 
 <AccordionGroup>
 <Accordion title="body full type">
@@ -2479,14 +2316,6 @@ await corsair.outlook.api.messages.move({});
 }[]
 ```
 </Accordion>
-
-<Accordion title="flag full type">
-
-```ts
-{
-}
-```
-</Accordion>
 </AccordionGroup>
 
 
@@ -2497,7 +2326,7 @@ await corsair.outlook.api.messages.move({});
 
 `messages.query`
 
-Query email messages with OData filters
+Raw OData filter over one folder or the whole mailbox. 10 per page unless top is set. Properties in orderby must also be in filter, first and in the same order, or Graph returns InefficientFilter.
 
 **Risk:** `read`
 
@@ -2511,10 +2340,10 @@ await corsair.outlook.api.messages.query({});
 |------|------|----------|-------------|
 | `user_id` | `string` | No | — |
 | `folder` | `string` | No | — |
-| `filter` | `string` | No | — |
+| `filter` | `string` | No | OData $filter, e.g. "receivedDateTime ge 2025-01-31T00:00:00Z and isRead eq false". With orderby, filter on the ordered properties first. |
 | `select` | `string[]` | No | — |
-| `orderby` | `string` | No | — |
-| `top` | `number` | No | — |
+| `orderby` | `string` | No | e.g. "receivedDateTime desc". Each property must also appear in filter, first and in the same order, or Graph returns InefficientFilter. |
+| `top` | `number` | No | Page size. Graph returns 10 if omitted; max 1000. |
 | `skip` | `number` | No | — |
 
 
@@ -2577,8 +2406,7 @@ await corsair.outlook.api.messages.query({});
   webLink?: string,
   changeKey?: string,
   categories?: string[],
-  flag?: {
-  },
+  flag?: Record<string, any>,
   internetMessageId?: string,
   conversationIndex?: string,
   inferenceClassification?: string,
@@ -2622,17 +2450,7 @@ await corsair.outlook.api.messages.reply({});
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | `status_code` | `number` | No | — |
-| `response_body` | `object` | No | — |
-
-<AccordionGroup>
-<Accordion title="response_body full type">
-
-```ts
-{
-}
-```
-</Accordion>
-</AccordionGroup>
+| `response_body` | `Record<string, any>` | No | — |
 
 
 
@@ -2642,7 +2460,7 @@ await corsair.outlook.api.messages.reply({});
 
 `messages.search`
 
-Search email messages
+KQL search over the signed-in user's whole mailbox, newest sent first, at most 1,000 results. For a folder or date range use messages.list or messages.query.
 
 **Risk:** `read`
 
@@ -2654,7 +2472,7 @@ await corsair.outlook.api.messages.search({});
 
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
-| `query` | `string` | No | — |
+| `query` | `string` | No | Words, or KQL such as from:alice@example.com or subject:invoice. Not OData. |
 | `subject` | `string` | No | — |
 | `fromEmail` | `string` | No | — |
 | `hasAttachments` | `boolean` | No | — |
@@ -2720,8 +2538,7 @@ await corsair.outlook.api.messages.search({});
   webLink?: string,
   changeKey?: string,
   categories?: string[],
-  flag?: {
-  },
+  flag?: Record<string, any>,
   internetMessageId?: string,
   conversationIndex?: string,
   inferenceClassification?: string,
@@ -2762,17 +2579,7 @@ await corsair.outlook.api.messages.send({});
 | `bcc_emails` | `string[]` | No | — |
 | `from_address` | `string` | No | — |
 | `save_to_sent_items` | `boolean` | No | — |
-| `attachment` | `object` | No | — |
-
-<AccordionGroup>
-<Accordion title="attachment full type">
-
-```ts
-{
-}
-```
-</Accordion>
-</AccordionGroup>
+| `attachment` | `Record<string, any>` | No | — |
 
 
 
@@ -2781,17 +2588,7 @@ await corsair.outlook.api.messages.send({});
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | `status_code` | `number` | No | — |
-| `body` | `object` | No | — |
-
-<AccordionGroup>
-<Accordion title="body full type">
-
-```ts
-{
-}
-```
-</Accordion>
-</AccordionGroup>
+| `body` | `Record<string, any>` | No | — |
 
 
 
@@ -2850,56 +2647,14 @@ await corsair.outlook.api.messages.update({});
 | `subject` | `string` | No | — |
 | `importance` | `string` | No | — |
 | `categories` | `string[]` | No | — |
-| `to_recipients` | `object[]` | No | — |
-| `cc_recipients` | `object[]` | No | — |
-| `bcc_recipients` | `object[]` | No | — |
-| `reply_to` | `object[]` | No | — |
-| `flag` | `object` | No | — |
+| `to_recipients` | `Record<string, any>[]` | No | — |
+| `cc_recipients` | `Record<string, any>[]` | No | — |
+| `bcc_recipients` | `Record<string, any>[]` | No | — |
+| `reply_to` | `Record<string, any>[]` | No | — |
+| `flag` | `Record<string, any>` | No | — |
 | `inference_classification` | `string` | No | — |
 | `is_read_receipt_requested` | `boolean` | No | — |
 | `is_delivery_receipt_requested` | `boolean` | No | — |
-
-<AccordionGroup>
-<Accordion title="to_recipients full type">
-
-```ts
-{
-}[]
-```
-</Accordion>
-
-<Accordion title="cc_recipients full type">
-
-```ts
-{
-}[]
-```
-</Accordion>
-
-<Accordion title="bcc_recipients full type">
-
-```ts
-{
-}[]
-```
-</Accordion>
-
-<Accordion title="reply_to full type">
-
-```ts
-{
-}[]
-```
-</Accordion>
-
-<Accordion title="flag full type">
-
-```ts
-{
-}
-```
-</Accordion>
-</AccordionGroup>
 
 
 
@@ -2930,12 +2685,12 @@ await corsair.outlook.api.messages.update({});
 | `webLink` | `string` | No | — |
 | `changeKey` | `string` | No | — |
 | `categories` | `string[]` | No | — |
-| `flag` | `object` | No | — |
+| `flag` | `Record<string, any>` | No | — |
 | `internetMessageId` | `string` | No | — |
 | `conversationIndex` | `string` | No | — |
 | `inferenceClassification` | `string` | No | — |
-| `isReadReceiptRequested` | `boolean` | No | — |
-| `isDeliveryReceiptRequested` | `boolean` | No | — |
+| `isReadReceiptRequested` | `boolean \| null` | No | — |
+| `isDeliveryReceiptRequested` | `boolean \| null` | No | — |
 
 <AccordionGroup>
 <Accordion title="body full type">
@@ -3005,14 +2760,6 @@ await corsair.outlook.api.messages.update({});
   name?: string,
   address?: string
 }[]
-```
-</Accordion>
-
-<Accordion title="flag full type">
-
-```ts
-{
-}
 ```
 </Accordion>
 </AccordionGroup>

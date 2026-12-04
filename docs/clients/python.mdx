@@ -1,0 +1,130 @@
+---
+title: Python
+sidebarTitle: Python
+description: Call your hosted Corsair Cloud project from Python. Pure stdlib, no dependencies.
+icon: "/icons/python.svg"
+---
+
+`corsair-cloud` is a small Python client for a hosted [Corsair Cloud](/cloud/overview)
+project. It has no dependencies and works on Python 3.10+. Give it your API key,
+and every plugin on your project's instances is callable over HTTP.
+
+## 1. Install
+
+The package is not on PyPI yet. Install it from the `corsair` repo:
+
+```bash
+pip install "corsair-cloud @ git+https://github.com/corsairdev/corsair.git#subdirectory=clients/python"
+```
+
+## 2. Add your API key
+
+Copy your project's **API key** (`ck_cloud_…`) from the dashboard Overview page.
+It's a server secret; keep it in an environment variable, not in source. The
+client derives its own URL from the key, so it's the only value you pass:
+
+```python
+import os
+from corsair_cloud import CorsairCloud
+
+corsair = CorsairCloud(api_key=os.environ["CORSAIR_CLOUD_KEY"])
+```
+
+## 3. Pick an instance
+
+A project has one or more instances, each with its own plugins, tenants and
+connected accounts. Name the instance you want to work in:
+
+```python
+prod = corsair.with_instance("prod")
+```
+
+There is no default instance, so adding a second one never reroutes existing
+code. The client fetches the project's instance list once and reuses it. A key
+it doesn't know triggers one fresh fetch, then raises `UnknownInstanceError`,
+which lists the instances that do exist.
+
+## 4. Make a call
+
+Pick a user (a "tenant"), then call any operation on any plugin the instance has:
+
+```python
+pages = prod.with_tenant("acme").call("notion", "pages.searchPage", {"query": "roadmap"})
+```
+
+`with_tenant("acme")` runs the call as your user "acme", using that user's
+connected account. `call(plugin, op, args)` returns the operation's result
+directly. The three arguments map onto one request:
+`POST /acme/notion/call/pages.searchPage` on the instance's URL, with body
+`{"args": {"query": "roadmap"}}`.
+
+When a tenant has connected more than one account for a plugin, pick one per
+plugin with `accounts`:
+
+```python
+work = prod.with_tenant("acme", accounts={"slack": "work"})
+work.call("slack", "messages.post", {"channel": "#general", "text": "hi"})
+```
+
+## 5. Connect a user's account
+
+A tenant can only call Notion after they have connected their Notion account.
+Create a connect link and send the user to it:
+
+```python
+link = prod.create_connect_link("notion", "acme")
+# redirect the user to link["connectUrl"]
+```
+
+`create_connect_link` also takes `oauth_mode` (`"managed"` for Corsair's OAuth
+app, `"byo"` for your own) and `provider_name`.
+
+After they authorize, check who is connected:
+
+```python
+status = prod.connection_status("acme")
+# {"notion": "connected"}
+```
+
+## Manage tenants and connections
+
+Tenants, connections and permissions belong to an instance, so these live on the
+instance too:
+
+```python
+prod.create_tenant("acme")                     # add a tenant
+prod.tenants()                                 # list tenants
+prod.connection_status("acme")                 # {"notion": "connected"}
+prod.create_connect_link("notion", "acme")
+prod.disconnect("notion", "acme")              # revoke every account for the plugin
+prod.disconnect("slack", "acme", account="work")  # or only one
+prod.get_permission("perm_123")                # read a permission record
+```
+
+## Handle errors
+
+Any non-2xx response raises `CorsairError`:
+
+```python
+from corsair_cloud import CorsairError
+
+try:
+    prod.with_tenant("acme").call("notion", "pages.searchPage", {})
+except CorsairError as e:
+    if e.code == "not_connected":
+        # send the user through create_connect_link first
+        ...
+    else:
+        raise
+```
+
+The fields you will use most:
+
+| Field | Example | Meaning |
+| --- | --- | --- |
+| `.code` | `not_connected` | Machine-readable reason. Branch on this. |
+| `.status` | `409` | HTTP status. |
+| `.message` | `"Notion is not connected for acme"` | Human-readable detail. |
+| `.provider_status` | `429` | The upstream provider's status, when the error came from them. |
+| `.retryable` | `True` | Whether the same request is safe to send again. Defaults to true for 429 and 5xx. |
+| `.request_id` | `"…"` | The `Request-Id` header, or `X-Corsair-Trace-Id` when there is none. Quote it when you report a problem. |

@@ -1,4 +1,4 @@
-export type HubEnvironmentSlug = 'development' | 'production';
+export type HubEnvironmentSlug = 'development' | 'production' | 'cloud';
 
 export type HubOAuthMode = 'byo' | 'managed';
 
@@ -6,8 +6,20 @@ export const DEFAULT_HUB_API_URL = 'https://auth.corsair.dev';
 
 export type HubConfigInput = {
 	projectApiKey: string;
-	signingSecret: string;
+	/** Required for dev/prod keys — validated by `resolveHubConfigInput`. Not used in cloud mode (`ck_cloud_`). */
+	signingSecret?: string;
 	apiUrl?: string;
+	/**
+	 * Corsair Cloud VM base URL (`ck_cloud_` keys only) — distinct from `apiUrl`,
+	 * which is the Hub API host. Falls back to `CORSAIR_CLOUD_URL` when omitted.
+	 */
+	baseUrl?: string;
+	/**
+	 * Which instance of the project this Corsair is, sent to Hub on every call.
+	 * A project key spans every instance, so Hub rejects a state-changing
+	 * callback it cannot pin to one. Omit outside a multi-instance host.
+	 */
+	instanceKey?: string;
 	oauthCallbackUrl?: string;
 	/** URL the connect/approve pages send the user back to when they're done. */
 	redirectURL?: string;
@@ -24,6 +36,13 @@ export type HubConfigInput = {
 	 * object is an advanced escape hatch to override the tunnel URL zone.
 	 */
 	tunnel?: boolean | TunnelConfig;
+	/**
+	 * Set by Corsair Cloud's runtime only: signs its managed-pricing requests
+	 * to Hub. Leave unset elsewhere.
+	 */
+	runtimeProofKey?: string;
+	/** Set from `createCorsair({ multiAccount })`; gates the capability header. */
+	multiAccount?: boolean;
 };
 
 /**
@@ -31,7 +50,7 @@ export type HubConfigInput = {
  * with the SDK (override with `CORSAIR_FRP_BIN`); this only tunes the URL zone.
  */
 export type TunnelConfig = {
-	/** DNS zone of the tunnel URL, e.g. `'corsair.cloud'` (the default). */
+	/** DNS zone of the tunnel URL, e.g. `'corsair.run'` (the default). */
 	shareHost?: string;
 };
 
@@ -39,10 +58,22 @@ export type HubConfig = {
 	apiUrl: string;
 	projectApiKey: string;
 	signingSecret: string;
+	/**
+	 * Which instance of the project this Corsair is. A project key spans every
+	 * instance, so Hub cannot resolve a state-changing callback from the key
+	 * alone and rejects it unpinned. Omit it outside a multi-instance host.
+	 */
+	instanceKey?: string;
 	oauthCallbackUrl?: string;
 	redirectURL?: string;
 	allowWorkflowExecution?: boolean;
 	tunnel?: boolean | TunnelConfig;
+	/**
+	 * Set by Corsair Cloud's runtime only: signs its managed-pricing requests
+	 * to Hub. Leave unset elsewhere.
+	 */
+	runtimeProofKey?: string;
+	multiAccount?: boolean;
 };
 
 export type HubConnectSessionInput = {
@@ -53,6 +84,14 @@ export type HubConnectSessionInput = {
 	deliveryUrl?: string;
 	providerName?: string;
 	oauthMode?: HubOAuthMode;
+	/**
+	 * The Hub user the link is for. This asks Hub to bind the link; a Hub that
+	 * enforces it (corsairdev/hub#1007 onward) opens the link only for that
+	 * person, signed in, and asks anyone else to sign in or says the link is
+	 * another account's. An older Hub ignores the field and the link stays open
+	 * to anyone holding it. Leave unset for an ordinary link anyone can open.
+	 */
+	userId?: string;
 };
 
 export type HubConnectSessionResult = {

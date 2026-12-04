@@ -1,9 +1,8 @@
 ---
-title: API
-description: "API reference for Notion: every `notion.api.*` operation with input and output types."
+title: "Notion API reference"
+sidebarTitle: "API"
+description: "API reference for the Notion plugin in Corsair: every `notion.api.*` operation with its input and output types, taken from the plugin's Zod schemas."
 ---
-
-Every `notion.api.*` operation is listed below with parameter shapes and return types from the plugin Zod schemas.
 
 <Info>
 **New to Corsair?** See [API access](/concepts/api), [authentication](/concepts/auth), and [error handling](/concepts/error-handling).
@@ -76,10 +75,10 @@ await corsair.notion.api.blocks.appendBlock({});
 |------|------|----------|-------------|
 | `object` | `list` | Yes | — |
 | `results` | `object[]` | Yes | — |
-| `next_cursor` | `string` | No | — |
+| `next_cursor` | `string \| null` | Yes | — |
 | `has_more` | `boolean` | Yes | — |
 | `type` | `string` | No | — |
-| `page_or_database` | `object` | No | — |
+| `page_or_database` | `Record<string, any>` | No | — |
 | `request_id` | `string` | No | — |
 
 <AccordionGroup>
@@ -116,14 +115,6 @@ await corsair.notion.api.blocks.appendBlock({});
     block_id: string
   }
 }[]
-```
-</Accordion>
-
-<Accordion title="page_or_database full type">
-
-```ts
-{
-}
 ```
 </Accordion>
 </AccordionGroup>
@@ -136,7 +127,7 @@ await corsair.notion.api.blocks.appendBlock({});
 
 `blocks.getManyChildBlocks`
 
-Retrieve child blocks of a block or page
+Page body as blocks, one level only. Call again with the id of any block that has has_children true. Pass the page id as block_id for top-level content. Up to 100 blocks per call; while has_more is true, pass next_cursor as start_cursor
 
 **Risk:** `read`
 
@@ -148,9 +139,9 @@ await corsair.notion.api.blocks.getManyChildBlocks({});
 
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
-| `block_id` | `string` | Yes | — |
-| `start_cursor` | `string` | No | — |
-| `page_size` | `number` | No | — |
+| `block_id` | `string` | Yes | Block id, or a page id for the top level of that page. |
+| `start_cursor` | `string` | No | next_cursor from the previous response; omit for the first page. |
+| `page_size` | `number` | No | Default and maximum 100. |
 
 
 
@@ -160,10 +151,10 @@ await corsair.notion.api.blocks.getManyChildBlocks({});
 |------|------|----------|-------------|
 | `object` | `list` | Yes | — |
 | `results` | `object[]` | Yes | — |
-| `next_cursor` | `string` | No | — |
+| `next_cursor` | `string \| null` | Yes | — |
 | `has_more` | `boolean` | Yes | — |
 | `type` | `string` | No | — |
-| `page_or_database` | `object` | No | — |
+| `page_or_database` | `Record<string, any>` | No | — |
 | `request_id` | `string` | No | — |
 
 <AccordionGroup>
@@ -200,14 +191,6 @@ await corsair.notion.api.blocks.getManyChildBlocks({});
     block_id: string
   }
 }[]
-```
-</Accordion>
-
-<Accordion title="page_or_database full type">
-
-```ts
-{
-}
 ```
 </Accordion>
 </AccordionGroup>
@@ -235,17 +218,7 @@ await corsair.notion.api.databasePages.createDatabasePage({});
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | `database_id` | `string` | Yes | — |
-| `properties` | `object` | Yes | — |
-
-<AccordionGroup>
-<Accordion title="properties full type">
-
-```ts
-{
-}
-```
-</Accordion>
-</AccordionGroup>
+| `properties` | `Record<string, any>` | Yes | — |
 
 
 
@@ -259,15 +232,15 @@ await corsair.notion.api.databasePages.createDatabasePage({});
 | `created_by` | `object` | No | — |
 | `last_edited_time` | `string` | Yes | — |
 | `last_edited_by` | `object` | No | — |
-| `cover` | `object` | No | — |
-| `icon` | `object` | No | — |
+| `cover` | `object \| null` | No | — |
+| `icon` | `object \| null` | No | — |
 | `parent` | `object` | Yes | — |
 | `archived` | `boolean` | Yes | — |
 | `in_trash` | `boolean` | No | — |
 | `is_locked` | `boolean` | No | — |
-| `properties` | `object` | Yes | — |
+| `properties` | `Record<string, any>` | Yes | — |
 | `url` | `string` | Yes | — |
-| `public_url` | `string` | No | — |
+| `public_url` | `string \| null` | No | — |
 
 <AccordionGroup>
 <Accordion title="created_by full type">
@@ -301,7 +274,7 @@ await corsair.notion.api.databasePages.createDatabasePage({});
   file?: {
     url: string
   }
-}
+} | null
 ```
 </Accordion>
 
@@ -314,7 +287,7 @@ await corsair.notion.api.databasePages.createDatabasePage({});
     url: string
   },
   emoji?: string
-}
+} | null
 ```
 </Accordion>
 
@@ -336,14 +309,6 @@ await corsair.notion.api.databasePages.createDatabasePage({});
 }
 ```
 </Accordion>
-
-<Accordion title="properties full type">
-
-```ts
-{
-}
-```
-</Accordion>
 </AccordionGroup>
 
 
@@ -354,7 +319,7 @@ await corsair.notion.api.databasePages.createDatabasePage({});
 
 `databasePages.getDatabasePage`
 
-Get a page from a database
+Properties of any page by id, not its body; read the body with blocks.getManyChildBlocks using the page id
 
 **Risk:** `read`
 
@@ -380,15 +345,15 @@ await corsair.notion.api.databasePages.getDatabasePage({});
 | `created_by` | `object` | No | — |
 | `last_edited_time` | `string` | Yes | — |
 | `last_edited_by` | `object` | No | — |
-| `cover` | `object` | No | — |
-| `icon` | `object` | No | — |
+| `cover` | `object \| null` | No | — |
+| `icon` | `object \| null` | No | — |
 | `parent` | `object` | Yes | — |
 | `archived` | `boolean` | Yes | — |
 | `in_trash` | `boolean` | No | — |
 | `is_locked` | `boolean` | No | — |
-| `properties` | `object` | Yes | — |
+| `properties` | `Record<string, any>` | Yes | — |
 | `url` | `string` | Yes | — |
-| `public_url` | `string` | No | — |
+| `public_url` | `string \| null` | No | — |
 
 <AccordionGroup>
 <Accordion title="created_by full type">
@@ -422,7 +387,7 @@ await corsair.notion.api.databasePages.getDatabasePage({});
   file?: {
     url: string
   }
-}
+} | null
 ```
 </Accordion>
 
@@ -435,7 +400,7 @@ await corsair.notion.api.databasePages.getDatabasePage({});
     url: string
   },
   emoji?: string
-}
+} | null
 ```
 </Accordion>
 
@@ -457,14 +422,6 @@ await corsair.notion.api.databasePages.getDatabasePage({});
 }
 ```
 </Accordion>
-
-<Accordion title="properties full type">
-
-```ts
-{
-}
-```
-</Accordion>
 </AccordionGroup>
 
 
@@ -475,7 +432,7 @@ await corsair.notion.api.databasePages.getDatabasePage({});
 
 `databasePages.getManyDatabasePages`
 
-List and filter pages in a database
+Rows of one database, properties only. Read property names with databases.getDatabase first; a 404 means the database id is wrong or the database is not shared with the integration
 
 **Risk:** `read`
 
@@ -488,8 +445,8 @@ await corsair.notion.api.databasePages.getManyDatabasePages({});
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | `database_id` | `string` | Yes | — |
-| `filter` | `any` | No | — |
-| `sorts` | `any[]` | No | — |
+| `filter` | `any` | No | &#123;"property":"Status","select":&#123;"equals":"Done"&#125;&#125;: the inner key is the property type. Combine with &#123;"and":[...]&#125; or &#123;"or":[...]&#125;. |
+| `sorts` | `any[]` | No | [&#123;"property":"Due","direction":"ascending"&#125;] |
 | `start_cursor` | `string` | No | — |
 | `page_size` | `number` | No | — |
 
@@ -501,10 +458,10 @@ await corsair.notion.api.databasePages.getManyDatabasePages({});
 |------|------|----------|-------------|
 | `object` | `list` | Yes | — |
 | `results` | `object[]` | Yes | — |
-| `next_cursor` | `string` | No | — |
+| `next_cursor` | `string \| null` | Yes | — |
 | `has_more` | `boolean` | Yes | — |
 | `type` | `string` | No | — |
-| `page_or_database` | `object` | No | — |
+| `page_or_database` | `Record<string, any>` | No | — |
 | `request_id` | `string` | No | — |
 
 <AccordionGroup>
@@ -556,19 +513,10 @@ await corsair.notion.api.databasePages.getManyDatabasePages({});
   archived: boolean,
   in_trash?: boolean,
   is_locked?: boolean,
-  properties: {
-  },
+  properties: Record<string, any>,
   url: string,
   public_url?: string | null
 }[]
-```
-</Accordion>
-
-<Accordion title="page_or_database full type">
-
-```ts
-{
-}
 ```
 </Accordion>
 </AccordionGroup>
@@ -594,18 +542,8 @@ await corsair.notion.api.databasePages.updateDatabasePage({});
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | `page_id` | `string` | Yes | — |
-| `properties` | `object` | No | — |
+| `properties` | `Record<string, any>` | No | — |
 | `archived` | `boolean` | No | — |
-
-<AccordionGroup>
-<Accordion title="properties full type">
-
-```ts
-{
-}
-```
-</Accordion>
-</AccordionGroup>
 
 
 
@@ -619,15 +557,15 @@ await corsair.notion.api.databasePages.updateDatabasePage({});
 | `created_by` | `object` | No | — |
 | `last_edited_time` | `string` | Yes | — |
 | `last_edited_by` | `object` | No | — |
-| `cover` | `object` | No | — |
-| `icon` | `object` | No | — |
+| `cover` | `object \| null` | No | — |
+| `icon` | `object \| null` | No | — |
 | `parent` | `object` | Yes | — |
 | `archived` | `boolean` | Yes | — |
 | `in_trash` | `boolean` | No | — |
 | `is_locked` | `boolean` | No | — |
-| `properties` | `object` | Yes | — |
+| `properties` | `Record<string, any>` | Yes | — |
 | `url` | `string` | Yes | — |
-| `public_url` | `string` | No | — |
+| `public_url` | `string \| null` | No | — |
 
 <AccordionGroup>
 <Accordion title="created_by full type">
@@ -661,7 +599,7 @@ await corsair.notion.api.databasePages.updateDatabasePage({});
   file?: {
     url: string
   }
-}
+} | null
 ```
 </Accordion>
 
@@ -674,7 +612,7 @@ await corsair.notion.api.databasePages.updateDatabasePage({});
     url: string
   },
   emoji?: string
-}
+} | null
 ```
 </Accordion>
 
@@ -693,14 +631,6 @@ await corsair.notion.api.databasePages.updateDatabasePage({});
 } | {
   type: block_id,
   block_id: string
-}
-```
-</Accordion>
-
-<Accordion title="properties full type">
-
-```ts
-{
 }
 ```
 </Accordion>
@@ -738,8 +668,8 @@ await corsair.notion.api.databases.getDatabase({});
 |------|------|----------|-------------|
 | `object` | `database` | Yes | — |
 | `id` | `string` | Yes | — |
-| `cover` | `object` | No | — |
-| `icon` | `object` | No | — |
+| `cover` | `object \| null` | No | — |
+| `icon` | `object \| null` | No | — |
 | `created_time` | `string` | Yes | — |
 | `created_by` | `object` | No | — |
 | `last_edited_time` | `string` | Yes | — |
@@ -747,10 +677,10 @@ await corsair.notion.api.databases.getDatabase({});
 | `title` | `object[]` | Yes | — |
 | `description` | `object[]` | Yes | — |
 | `is_inline` | `boolean` | Yes | — |
-| `properties` | `object` | Yes | — |
+| `properties` | `Record<string, any>` | Yes | — |
 | `parent` | `object` | Yes | — |
 | `url` | `string` | Yes | — |
-| `public_url` | `string` | No | — |
+| `public_url` | `string \| null` | No | — |
 | `archived` | `boolean` | Yes | — |
 | `in_trash` | `boolean` | No | — |
 
@@ -763,7 +693,7 @@ await corsair.notion.api.databases.getDatabase({});
   external?: {
     url: string
   }
-}
+} | null
 ```
 </Accordion>
 
@@ -776,7 +706,7 @@ await corsair.notion.api.databases.getDatabase({});
     url: string
   },
   emoji?: string
-}
+} | null
 ```
 </Accordion>
 
@@ -850,14 +780,6 @@ await corsair.notion.api.databases.getDatabase({});
 ```
 </Accordion>
 
-<Accordion title="properties full type">
-
-```ts
-{
-}
-```
-</Accordion>
-
 <Accordion title="parent full type">
 
 ```ts
@@ -909,10 +831,10 @@ await corsair.notion.api.databases.getManyDatabases({});
 |------|------|----------|-------------|
 | `object` | `list` | Yes | — |
 | `results` | `object[]` | Yes | — |
-| `next_cursor` | `string` | No | — |
+| `next_cursor` | `string \| null` | Yes | — |
 | `has_more` | `boolean` | Yes | — |
 | `type` | `string` | No | — |
-| `page_or_database` | `object` | No | — |
+| `page_or_database` | `Record<string, any>` | No | — |
 | `request_id` | `string` | No | — |
 
 <AccordionGroup>
@@ -984,8 +906,7 @@ await corsair.notion.api.databases.getManyDatabases({});
     href?: string | null
   }[],
   is_inline: boolean,
-  properties: {
-  },
+  properties: Record<string, any>,
   parent: {
     type: workspace,
     workspace: boolean
@@ -1004,14 +925,6 @@ await corsair.notion.api.databases.getManyDatabases({});
   archived: boolean,
   in_trash?: boolean
 }[]
-```
-</Accordion>
-
-<Accordion title="page_or_database full type">
-
-```ts
-{
-}
 ```
 </Accordion>
 </AccordionGroup>
@@ -1024,7 +937,7 @@ await corsair.notion.api.databases.getManyDatabases({});
 
 `databases.searchDatabase`
 
-Search and filter databases
+Search databases by title only. To filter rows inside a database use databasePages.getManyDatabasePages
 
 **Risk:** `read`
 
@@ -1036,9 +949,9 @@ await corsair.notion.api.databases.searchDatabase({});
 
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
-| `query` | `string` | No | — |
-| `sort` | `any` | No | — |
-| `filter` | `any` | No | — |
+| `query` | `string` | No | Text matched against database titles only. |
+| `sort` | `any` | No | &#123;"timestamp":"last_edited_time","direction":"descending"&#125; |
+| `filter` | `any` | No | Defaults to databases only, &#123;"property":"object","value":"database"&#125;. |
 | `start_cursor` | `string` | No | — |
 | `page_size` | `number` | No | — |
 
@@ -1050,10 +963,10 @@ await corsair.notion.api.databases.searchDatabase({});
 |------|------|----------|-------------|
 | `object` | `list` | Yes | — |
 | `results` | `object[]` | Yes | — |
-| `next_cursor` | `string` | No | — |
+| `next_cursor` | `string \| null` | Yes | — |
 | `has_more` | `boolean` | Yes | — |
 | `type` | `string` | No | — |
-| `page_or_database` | `object` | No | — |
+| `page_or_database` | `Record<string, any>` | No | — |
 | `request_id` | `string` | No | — |
 
 <AccordionGroup>
@@ -1125,8 +1038,7 @@ await corsair.notion.api.databases.searchDatabase({});
     href?: string | null
   }[],
   is_inline: boolean,
-  properties: {
-  },
+  properties: Record<string, any>,
   parent: {
     type: workspace,
     workspace: boolean
@@ -1145,14 +1057,6 @@ await corsair.notion.api.databases.searchDatabase({});
   archived: boolean,
   in_trash?: boolean
 }[]
-```
-</Accordion>
-
-<Accordion title="page_or_database full type">
-
-```ts
-{
-}
 ```
 </Accordion>
 </AccordionGroup>
@@ -1167,7 +1071,7 @@ await corsair.notion.api.databases.searchDatabase({});
 
 `pages.archivePage`
 
-Archive (trash) a page [DESTRUCTIVE]
+Archive (trash) a page
 
 **Risk:** `destructive`
 
@@ -1193,15 +1097,15 @@ await corsair.notion.api.pages.archivePage({});
 | `created_by` | `object` | No | — |
 | `last_edited_time` | `string` | Yes | — |
 | `last_edited_by` | `object` | No | — |
-| `cover` | `object` | No | — |
-| `icon` | `object` | No | — |
+| `cover` | `object \| null` | No | — |
+| `icon` | `object \| null` | No | — |
 | `parent` | `object` | Yes | — |
 | `archived` | `boolean` | Yes | — |
 | `in_trash` | `boolean` | No | — |
 | `is_locked` | `boolean` | No | — |
-| `properties` | `object` | Yes | — |
+| `properties` | `Record<string, any>` | Yes | — |
 | `url` | `string` | Yes | — |
-| `public_url` | `string` | No | — |
+| `public_url` | `string \| null` | No | — |
 
 <AccordionGroup>
 <Accordion title="created_by full type">
@@ -1235,7 +1139,7 @@ await corsair.notion.api.pages.archivePage({});
   file?: {
     url: string
   }
-}
+} | null
 ```
 </Accordion>
 
@@ -1248,7 +1152,7 @@ await corsair.notion.api.pages.archivePage({});
     url: string
   },
   emoji?: string
-}
+} | null
 ```
 </Accordion>
 
@@ -1267,14 +1171,6 @@ await corsair.notion.api.pages.archivePage({});
 } | {
   type: block_id,
   block_id: string
-}
-```
-</Accordion>
-
-<Accordion title="properties full type">
-
-```ts
-{
 }
 ```
 </Accordion>
@@ -1301,7 +1197,7 @@ await corsair.notion.api.pages.createPage({});
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | `parent` | `object` | Yes | — |
-| `properties` | `object` | No | — |
+| `properties` | `Record<string, any>` | No | — |
 | `children` | `object[]` | No | — |
 
 <AccordionGroup>
@@ -1317,14 +1213,6 @@ await corsair.notion.api.pages.createPage({});
 } | {
   type: workspace,
   workspace: boolean
-}
-```
-</Accordion>
-
-<Accordion title="properties full type">
-
-```ts
-{
 }
 ```
 </Accordion>
@@ -1378,15 +1266,15 @@ await corsair.notion.api.pages.createPage({});
 | `created_by` | `object` | No | — |
 | `last_edited_time` | `string` | Yes | — |
 | `last_edited_by` | `object` | No | — |
-| `cover` | `object` | No | — |
-| `icon` | `object` | No | — |
+| `cover` | `object \| null` | No | — |
+| `icon` | `object \| null` | No | — |
 | `parent` | `object` | Yes | — |
 | `archived` | `boolean` | Yes | — |
 | `in_trash` | `boolean` | No | — |
 | `is_locked` | `boolean` | No | — |
-| `properties` | `object` | Yes | — |
+| `properties` | `Record<string, any>` | Yes | — |
 | `url` | `string` | Yes | — |
-| `public_url` | `string` | No | — |
+| `public_url` | `string \| null` | No | — |
 
 <AccordionGroup>
 <Accordion title="created_by full type">
@@ -1420,7 +1308,7 @@ await corsair.notion.api.pages.createPage({});
   file?: {
     url: string
   }
-}
+} | null
 ```
 </Accordion>
 
@@ -1433,7 +1321,7 @@ await corsair.notion.api.pages.createPage({});
     url: string
   },
   emoji?: string
-}
+} | null
 ```
 </Accordion>
 
@@ -1455,14 +1343,6 @@ await corsair.notion.api.pages.createPage({});
 }
 ```
 </Accordion>
-
-<Accordion title="properties full type">
-
-```ts
-{
-}
-```
-</Accordion>
 </AccordionGroup>
 
 
@@ -1473,7 +1353,7 @@ await corsair.notion.api.pages.createPage({});
 
 `pages.searchPage`
 
-Search pages and databases by title
+Matches titles only, not page text, and only items shared with the integration, so a miss does not mean the page is absent. Pass filter &#123;"property":"object","value":"page"&#125; for pages only
 
 **Risk:** `read`
 
@@ -1485,9 +1365,9 @@ await corsair.notion.api.pages.searchPage({});
 
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
-| `query` | `string` | No | — |
-| `sort` | `any` | No | — |
-| `filter` | `any` | No | — |
+| `query` | `string` | No | Text matched against page and database titles only. |
+| `sort` | `any` | No | &#123;"timestamp":"last_edited_time","direction":"descending"&#125; |
+| `filter` | `any` | No | Results include pages and databases unless this is &#123;"property":"object","value":"page"&#125;. |
 | `start_cursor` | `string` | No | — |
 | `page_size` | `number` | No | — |
 
@@ -1499,10 +1379,10 @@ await corsair.notion.api.pages.searchPage({});
 |------|------|----------|-------------|
 | `object` | `list` | Yes | — |
 | `results` | `object[]` | Yes | — |
-| `next_cursor` | `string` | No | — |
+| `next_cursor` | `string \| null` | Yes | — |
 | `has_more` | `boolean` | Yes | — |
 | `type` | `string` | No | — |
-| `page_or_database` | `object` | No | — |
+| `page_or_database` | `Record<string, any>` | No | — |
 | `request_id` | `string` | No | — |
 
 <AccordionGroup>
@@ -1555,8 +1435,7 @@ await corsair.notion.api.pages.searchPage({});
     archived: boolean,
     in_trash?: boolean,
     is_locked?: boolean,
-    properties: {
-    },
+    properties: Record<string, any>,
     url: string,
     public_url?: string | null
   } | {
@@ -1624,8 +1503,7 @@ await corsair.notion.api.pages.searchPage({});
       href?: string | null
     }[],
     is_inline: boolean,
-    properties: {
-    },
+    properties: Record<string, any>,
     parent: {
       type: workspace,
       workspace: boolean
@@ -1645,14 +1523,6 @@ await corsair.notion.api.pages.searchPage({});
     in_trash?: boolean
   }
 )[]
-```
-</Accordion>
-
-<Accordion title="page_or_database full type">
-
-```ts
-{
-}
 ```
 </Accordion>
 </AccordionGroup>
@@ -1690,10 +1560,10 @@ await corsair.notion.api.users.getManyUsers({});
 |------|------|----------|-------------|
 | `object` | `list` | Yes | — |
 | `results` | `object[]` | Yes | — |
-| `next_cursor` | `string` | No | — |
+| `next_cursor` | `string \| null` | Yes | — |
 | `has_more` | `boolean` | Yes | — |
 | `type` | `string` | No | — |
-| `page_or_database` | `object` | No | — |
+| `page_or_database` | `Record<string, any>` | No | — |
 | `request_id` | `string` | No | — |
 
 <AccordionGroup>
@@ -1707,14 +1577,6 @@ await corsair.notion.api.users.getManyUsers({});
   name?: string | null,
   avatar_url?: string | null
 }[]
-```
-</Accordion>
-
-<Accordion title="page_or_database full type">
-
-```ts
-{
-}
 ```
 </Accordion>
 </AccordionGroup>
@@ -1750,8 +1612,8 @@ await corsair.notion.api.users.getUser({});
 | `object` | `user` | Yes | — |
 | `id` | `string` | Yes | — |
 | `type` | `person \| bot` | Yes | — |
-| `name` | `string` | No | — |
-| `avatar_url` | `string` | No | — |
+| `name` | `string \| null` | No | — |
+| `avatar_url` | `string \| null` | No | — |
 
 
 

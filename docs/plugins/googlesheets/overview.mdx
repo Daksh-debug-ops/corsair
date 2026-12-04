@@ -1,9 +1,10 @@
 ---
-title: Overview
-description: "Google sheets plugin for Corsair"
+title: "Google Sheets plugin"
+sidebarTitle: "Overview"
+description: "Web-based spreadsheets for managing, visualizing, and analyzing data collaboratively online."
 ---
 
-Use **Google sheets** through Corsair: one client, typed API calls, local DB sync, and incoming webhooks.
+Use **Google Sheets** through Corsair: one client, typed API calls, local DB sync, and incoming webhooks.
 
 **What you get:**
 
@@ -18,16 +19,20 @@ Use **Google sheets** through Corsair: one client, typed API calls, local DB syn
 <Step title="Install">
 <CodeGroup>
 ```bash npm
-npm install corsair @corsair-dev/googlesheets
+npm install corsair @corsair-dev/googlesheets better-sqlite3
+npm install --save-dev @types/better-sqlite3
 ```
 ```bash yarn
-yarn add corsair @corsair-dev/googlesheets
+yarn add corsair @corsair-dev/googlesheets better-sqlite3
+yarn add --dev @types/better-sqlite3
 ```
 ```bash pnpm
-pnpm install corsair @corsair-dev/googlesheets
+pnpm install corsair @corsair-dev/googlesheets better-sqlite3
+pnpm install --save-dev @types/better-sqlite3
 ```
 ```bash bun
-bun add corsair @corsair-dev/googlesheets
+bun add corsair @corsair-dev/googlesheets better-sqlite3
+bun add --dev @types/better-sqlite3
 ```
 </CodeGroup>
 
@@ -45,14 +50,15 @@ export const corsair = createCorsair({
 	],
 	database: new Database('corsair.db'),
 	kek: process.env.CORSAIR_KEK!,
+	multiTenancy: true,
 	hub: {
-		projectApiKey: process.env.CORSAIR_DEV_API_KEY!,
-		signingSecret: process.env.CORSAIR_DEV_SIGNING_SECRET!,
+		projectApiKey: process.env.CORSAIR_API_KEY!,
+		signingSecret: process.env.CORSAIR_SIGNING_SECRET!,
 	},
 });
 ```
 
-Multi-tenancy is the default — scope calls with `corsair.withTenant(id)`. See [Quick start](/quick-start) for KEK + Hub keys, and [Multi-tenancy](/concepts/multi-tenancy) for account isolation.
+With `multiTenancy: true`, scope calls with `corsair.withTenant(id)`. See [Quick start](/quick-start) for KEK + Hub keys, and [Multi-tenancy](/concepts/multi-tenancy) for account isolation.
 
 </Step>
 
@@ -60,7 +66,7 @@ Multi-tenancy is the default — scope calls with `corsair.withTenant(id)`. See 
 <Tabs>
 <Tab title="OAuth 2.0 (Recommended)">
 
-Open [hub.corsair.dev](https://hub.corsair.dev/dashboard), navigate to your project, and enter the **client ID** and **client secret** from your Google sheets OAuth app.
+Open [hub.corsair.dev](https://hub.corsair.dev/dashboard), navigate to your project, and enter the **client ID** and **client secret** from your Google Sheets OAuth app.
 
 Provider walkthrough: [Get Credentials](/plugins/googlesheets/get-credentials).
 
@@ -92,19 +98,23 @@ const { connectUrl } = await corsair.manage.connect.createLink({
 
 ## Example API calls
 
-**`sheets.getRows`**
+**Get rows**
 
 ```ts
 const tenant = corsair.withTenant('acme');
-await tenant.googlesheets.api.sheets.getRows({});
+await tenant.googlesheets.api.sheets.getRows({ spreadsheetId: '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms', sheetName: 'Class Data' });
 ```
 
 
-**`sheets.appendOrUpdateRow`**
+**Append a row**
 
 ```ts
 const tenant = corsair.withTenant('acme');
-await tenant.googlesheets.api.sheets.appendOrUpdateRow({});
+await tenant.googlesheets.api.sheets.appendRow({
+	spreadsheetId: '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms',
+	sheetName: 'Class Data',
+	values: ['Hello', 'from Corsair'],
+});
 ```
 
 
@@ -112,15 +122,35 @@ See the full list on the [API](/plugins/googlesheets/api) page.
 
 ## Query synced data
 
-Synced entities support `tenant.googlesheets.db.<entity>.search()` and `.list()`: `rows`, `sheets`, `spreadsheets`.
+Search synced rows without hitting Sheets.
 
-See [Database](/plugins/googlesheets/database) for filters and operators.
+```ts
+const tenant = corsair.withTenant('acme');
+const rows = await tenant.googlesheets.db.rows.search({
+	data: { spreadsheetId: '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms' },
+	limit: 50,
+});
+```
+
+Synced entities: `rows`, `sheets`, `spreadsheets`. See [Database](/plugins/googlesheets/database) for filters and operators.
 
 ## Webhooks
 
-This plugin registers **1** webhook event type. Configure the provider to POST to your Corsair HTTP handler, then use `webhookHooks` on the plugin factory.
+Fires when a range of cells is updated.
 
-See [Webhooks](/plugins/googlesheets/webhooks) for every event path and payload shape, and [Webhooks concept](/concepts/webhooks) for routing.
+```ts
+googlesheets({
+    webhookHooks: {
+        rangeUpdated: {
+            after: async (ctx, result) => {
+                console.log('Sheet range updated:', result.data?.spreadsheetId, result.data?.sheetName, result.data?.range);
+            }
+        },
+    },
+})
+```
+
+Mount your framework handler once (see [Frameworks](/frameworks/next)), then point the provider at that URL. Full event list: [Webhooks](/plugins/googlesheets/webhooks). Concepts: [Webhooks](/concepts/webhooks), [Hooks](/concepts/hooks).
 
 ## What's next
 

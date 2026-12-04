@@ -30,6 +30,16 @@ import type {
 } from '../packages/corsair/core/inspect/index.ts';
 import { introspectPluginForDocs } from '../packages/corsair/core/inspect/index.ts';
 import type { CorsairPlugin } from '../packages/corsair/core/plugins/index.ts';
+import {
+	fieldSchemaCheck,
+	topLevelUnionMembers,
+	valueMatchesDocType,
+	zodObjectFields,
+} from './doc-type-match.ts';
+import { navInsertIndex } from './docs-nav-order.ts';
+import { formatExampleArgs, formatExampleKey, quoted } from './example-args.ts';
+import { escapeMdxText } from './mdx-escape.ts';
+import { deprecationWarningMdx } from './plugin-deprecation-docs.ts';
 
 /** Optional per-plugin overrides for the doc generator (next to package.json). */
 const PLUGIN_DOCS_FILE = 'plugin-docs.yaml';
@@ -53,8 +63,26 @@ type PluginDocsFile = {
 	displayName?: string;
 	/** Overrides Mintlify frontmatter `description` when set. */
 	description?: string;
+	/**
+	 * Brand website hostname used for plugin icons (e.g. `scale.com`).
+	 * Accepts bare hostnames or full URLs; `www.` is stripped.
+	 */
+	domain?: string;
+	/**
+	 * The vendor's developer docs, an https URL. Shown as a "Docs" link on the
+	 * plugin's corsair.dev page (see scripts/plugin-docs-urls.ts).
+	 */
+	docsUrl?: string;
 	/** Markdown inserted after the intro paragraph on the overview page. */
 	overviewNote?: string;
+	/**
+	 * The plugin is kept for existing connections only. The overview page opens
+	 * with a warning that links `replacedBy`; put the migration table in
+	 * `overviewNote` (.github/PLUGIN_PR_RULES.md, R10).
+	 */
+	deprecated?: boolean;
+	/** The plugin id to use instead of a deprecated one. */
+	replacedBy?: string;
 	/**
 	 * Auth type to label Recommended and use in the setup `createCorsair` snippet.
 	 * Falls back to `managed` when offered, else the plugin's `defaultAuthType`.
@@ -104,6 +132,22 @@ type PluginDocsFile = {
 		data?: Record<string, unknown>;
 		limit?: number;
 	};
+	/**
+	 * Per-endpoint notes on the API reference page, keyed by shortPath
+	 * (`brands.get`). Markdown, shown under the operation's input table: use it
+	 * for rules the schema can't express as a field description, like "at
+	 * least one of `id` or `name` is required" from a `.refine()`.
+	 */
+	apiNotes?: Record<string, string>;
+	/**
+	 * Per-endpoint call snippets on the API reference page.
+	 * Keys are shortPaths (e.g. `contacts.list`). Values are arg objects (shorthand)
+	 * or `{ args?, call? }` where `call` is the raw TS inside `(...)`.
+	 */
+	apiExamples?: Record<
+		string,
+		Record<string, unknown> | { args?: Record<string, unknown>; call?: string }
+	>;
 };
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -293,6 +337,25 @@ const KNOWN_AUTH_TYPES = [
 	'bot_token',
 ] as const;
 
+/** Title and npm name of the plugin a deprecated one points to. */
+function replacementInfo(
+	packageDir: string,
+	replacedBy: unknown,
+): { id: string; title: string; npmPackageName: string } | undefined {
+	if (typeof replacedBy !== 'string' || !replacedBy.trim()) return undefined;
+	const id = replacedBy.trim();
+	const dir = join(dirname(packageDir), id);
+	if (!existsSync(join(dir, 'package.json'))) return undefined;
+	return {
+		id,
+		title:
+			readPluginDocsConfig(dir).displayName?.trim() ??
+			titleFromPackageDir(dir) ??
+			humanizePluginId(id),
+		npmPackageName: readPackageMeta(dir).npmName,
+	};
+}
+
 function readPackageMeta(packageDir: string): {
 	npmName: string;
 	description?: string;
@@ -376,16 +439,20 @@ function authTypeCredentialInstructions(
 	authType: string,
 	title: string,
 	base: string,
+	pluginId: string,
 ): string {
 	switch (authType) {
 		case 'managed':
 			return `No setup required. Corsair hosts the OAuth app for **${title}** — your tenants connect through Hub when they sign in.`;
 		case 'oauth_2':
 			return `Open [hub.corsair.dev](https://hub.corsair.dev/dashboard), navigate to your project, and enter the **client ID** and **client secret** from your ${title} OAuth app.`;
+		// Corsair does not prompt for a key: a call without one throws
+		// AuthMissingError (with a connect link only when Hub or manual connect
+		// is set up). Say how the key gets stored instead.
 		case 'api_key':
-			return `No setup required yet. When you make your first request as a tenant, Corsair prompts for the API key.`;
+			return `Store the ${title} API key before the first call: \`pnpm corsair setup --plugin=${pluginId} --tenant=acme api_key=<your-key>\` (leave out \`--tenant\` without \`multiTenancy\`), or pass it as \`key\` in the plugin options. With Hub, each tenant enters their own key on the connect page. See [API key auth](/concepts/api-key).`;
 		case 'bot_token':
-			return `No setup required yet. When you make your first request as a tenant, Corsair prompts for the bot token.`;
+			return `Store the ${title} bot token before the first call: \`pnpm corsair setup --plugin=${pluginId} --tenant=acme bot_token=<your-token>\` (leave out \`--tenant\` without \`multiTenancy\`), or pass it as \`key\` in the plugin options. With Hub, each tenant enters their own token on the connect page. See [API key auth](/concepts/api-key).`;
 		default:
 			return `See [Get Credentials](${base}/get-credentials) for provider-specific setup steps.`;
 	}
@@ -399,6 +466,27 @@ function yamlDoubleQuotedScalar(s: string): string {
 		oneLine.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\t/g, ' ') +
 		'"'
 	);
+}
+
+/** Search results cut a description near 160 characters. */
+const META_DESCRIPTION_MAX = 160;
+
+/**
+ * The fuller description when it fits a search result, otherwise the shorter
+ * one. A long plugin name or id can push the fuller text past the limit.
+ */
+function fitDescription(full: string, short: string): string {
+	return full.length <= META_DESCRIPTION_MAX ? full : short;
+}
+
+/**
+ * Frontmatter title lines for a plugin page. Every plugin has the same set of
+ * pages, so a bare "API" or "Overview" gives hundreds of pages the same
+ * browser and search title. The title names the plugin; `sidebarTitle` keeps
+ * the short label in the navigation.
+ */
+function pageTitleFrontmatter(title: string, sidebarTitle: string): string {
+	return `title: ${yamlDoubleQuotedScalar(title)}\nsidebarTitle: ${yamlDoubleQuotedScalar(sidebarTitle)}`;
 }
 
 function sortAuthTypesForTabs(
@@ -469,6 +557,31 @@ function normalizeExampleCall(
 	return { path, args, title };
 }
 
+function normalizeApiExampleEntry(raw: unknown): {
+	args?: Record<string, unknown>;
+	call?: string;
+} {
+	if (raw === null || raw === undefined) return {};
+	if (typeof raw !== 'object' || Array.isArray(raw)) return {};
+	const o = raw as Record<string, unknown>;
+	if (typeof o.call === 'string' && o.call.trim()) {
+		return { call: o.call.trim() };
+	}
+	if (o.args && typeof o.args === 'object' && !Array.isArray(o.args)) {
+		return { args: o.args as Record<string, unknown> };
+	}
+	if ('call' in o || 'args' in o) {
+		return { args: {} };
+	}
+	return { args: o };
+}
+
+function formatApiEndpointCallArgs(raw: unknown): string {
+	const { args, call } = normalizeApiExampleEntry(raw);
+	if (call) return call;
+	return formatExampleArgs(args);
+}
+
 function findEndpointByShortPath(
 	api: DocsApiEndpoint[],
 	shortPath: string,
@@ -499,36 +612,6 @@ function findWebhookByShortPath(
 	);
 }
 
-/** Loose check that a yaml example value matches a docs type string (e.g. `string`, `boolean`). */
-function valueMatchesDocType(value: unknown, typeStr: string): boolean {
-	const t = typeStr.trim();
-	if (value === null) {
-		return /\bnull\b/.test(t) || t.includes('| null') || t.endsWith('null');
-	}
-	if (typeof value === 'boolean') return /\bboolean\b/.test(t);
-	if (typeof value === 'number') return /\bnumber\b/.test(t);
-	if (typeof value === 'string') {
-		return (
-			/\bstring\b/.test(t) ||
-			t.includes("'") ||
-			t.includes('"') ||
-			t.startsWith('`')
-		);
-	}
-	if (Array.isArray(value)) {
-		return t.includes('[]') || /\bArray</.test(t);
-	}
-	if (typeof value === 'object') {
-		return (
-			t.includes('{') ||
-			t === 'object' ||
-			/\bRecord</.test(t) ||
-			t === 'unknown'
-		);
-	}
-	return false;
-}
-
 function valueMatchesDbFilterType(
 	value: unknown,
 	type: 'string' | 'number' | 'boolean' | 'date',
@@ -555,6 +638,8 @@ function validateExampleArgsAgainstInput(
 	args: Record<string, unknown>,
 	input: DocSchemaShape,
 	label: string,
+	// unknown: the plugin's zod input schema, read structurally; undefined when it has none.
+	zodInput?: unknown,
 ): string[] {
 	const errors: string[] = [];
 	if (input.kind === 'inline') {
@@ -573,6 +658,7 @@ function validateExampleArgsAgainstInput(
 	}
 
 	const fieldMap = new Map(input.fields.map((f) => [f.key, f]));
+	const zodFields = zodObjectFields(zodInput);
 	for (const [key, value] of Object.entries(args)) {
 		const field = fieldMap.get(key);
 		if (!field) {
@@ -582,6 +668,18 @@ function validateExampleArgsAgainstInput(
 					.sort()
 					.join(', ') || '(none)';
 			errors.push(`${label}: unknown arg "${key}" — valid keys: ${known}`);
+			continue;
+		}
+		// The plugin's own schema decides when there is one: the rendered type
+		// loses whether an enum member was the string '1' or the number 1.
+		const fieldSchema = zodFields?.[key];
+		if (fieldSchema) {
+			const issue = fieldSchemaCheck(fieldSchema, value);
+			if (issue) {
+				errors.push(
+					`${label}: arg "${key}" has value ${JSON.stringify(value)}, which its schema rejects (${issue}); expected type \`${field.type}\``,
+				);
+			}
 			continue;
 		}
 		if (!valueMatchesDocType(value, field.type)) {
@@ -602,9 +700,13 @@ function validatePluginDocsConfig(
 	data: PluginDocsIntrospection,
 	pluginId: string,
 	authTypes: string[],
+	// unknown: the plugin's endpointSchemas, keyed by short path, read structurally.
+	endpointSchemas?: Record<string, { input?: unknown } | undefined>,
 ): string[] {
 	const errors: string[] = [];
 	const prefix = `plugin-docs.yaml`;
+	const zodInputFor = (shortPath: string) =>
+		endpointSchemas?.[shortPath]?.input;
 
 	const recommended = docsConfig.recommendedAuth?.trim();
 	if (recommended && authTypes.length > 0 && !authTypes.includes(recommended)) {
@@ -632,6 +734,7 @@ function validatePluginDocsConfig(
 					call.args,
 					ep.input,
 					`${prefix}: ${kind} (${call.path})`,
+					zodInputFor(ep.shortPath),
 				),
 			);
 		}
@@ -639,6 +742,43 @@ function validatePluginDocsConfig(
 
 	validateApiExample(docsConfig.examples?.read, 'examples.read');
 	validateApiExample(docsConfig.examples?.write, 'examples.write');
+
+	if (docsConfig.apiNotes) {
+		for (const [shortPath, note] of Object.entries(docsConfig.apiNotes)) {
+			if (!findEndpointByShortPath(data.api, shortPath)) {
+				errors.push(
+					`${prefix}: apiNotes."${shortPath}" not found on ${pluginId}.api`,
+				);
+			}
+			if (typeof note !== 'string' || note.trim() === '') {
+				errors.push(`${prefix}: apiNotes."${shortPath}" must be markdown text`);
+			}
+		}
+	}
+
+	if (docsConfig.apiExamples) {
+		for (const [shortPath, raw] of Object.entries(docsConfig.apiExamples)) {
+			const ep = findEndpointByShortPath(data.api, shortPath);
+			if (!ep) {
+				errors.push(
+					`${prefix}: apiExamples."${shortPath}" not found on ${pluginId}.api`,
+				);
+				continue;
+			}
+			const { args, call } = normalizeApiExampleEntry(raw);
+			if (call) continue;
+			if (args && Object.keys(args).length > 0) {
+				errors.push(
+					...validateExampleArgsAgainstInput(
+						args,
+						ep.input,
+						`${prefix}: apiExamples.${shortPath}`,
+						zodInputFor(ep.shortPath),
+					),
+				);
+			}
+		}
+	}
 
 	const dbEx = docsConfig.dbExample;
 	if (dbEx) {
@@ -709,6 +849,35 @@ function validatePluginDocsConfig(
 		}
 	}
 
+	const domain = docsConfig.domain?.trim();
+	if (domain) {
+		try {
+			const hostname = new URL(
+				domain.includes('://') ? domain : `https://${domain}`,
+			).hostname;
+			if (!hostname || hostname.includes(' ')) {
+				errors.push(`${prefix}: domain "${domain}" is not a valid hostname`);
+			}
+		} catch {
+			errors.push(`${prefix}: domain "${domain}" is not a valid hostname`);
+		}
+	}
+
+	const docsUrl = docsConfig.docsUrl;
+	if (docsUrl !== undefined) {
+		let ok = false;
+		try {
+			ok =
+				typeof docsUrl === 'string' &&
+				new URL(docsUrl.trim()).protocol === 'https:';
+		} catch {
+			ok = false;
+		}
+		if (!ok) {
+			errors.push(`${prefix}: docsUrl "${docsUrl}" is not an https URL`);
+		}
+	}
+
 	return errors;
 }
 
@@ -768,56 +937,6 @@ function resolveRecommendedAuth(
 	return authTypes[0];
 }
 
-/** Render a YAML-sourced args object as a compact TypeScript object literal. */
-function formatExampleArgs(args: Record<string, unknown> | undefined): string {
-	if (!args || Object.keys(args).length === 0) return '{}';
-
-	const formatValue = (v: unknown, depth: number): string => {
-		if (typeof v === 'string') {
-			return `'${v.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
-		}
-		if (typeof v === 'number' || typeof v === 'boolean') return String(v);
-		if (v === null) return 'null';
-		if (Array.isArray(v)) {
-			if (v.length === 0) return '[]';
-			return `[${v.map((item) => formatValue(item, depth)).join(', ')}]`;
-		}
-		if (typeof v === 'object') {
-			return formatObject(v as Record<string, unknown>, depth);
-		}
-		return JSON.stringify(v);
-	};
-
-	const formatObject = (
-		obj: Record<string, unknown>,
-		depth: number,
-	): string => {
-		const entries = Object.entries(obj);
-		if (entries.length === 0) return '{}';
-		const inline = entries.every(
-			([, v]) =>
-				v === null ||
-				typeof v === 'string' ||
-				typeof v === 'number' ||
-				typeof v === 'boolean',
-		);
-		if (inline && entries.length <= 3 && depth === 0) {
-			return `{ ${entries.map(([k, v]) => `${k}: ${formatValue(v, depth + 1)}`).join(', ')} }`;
-		}
-		if (inline && entries.length <= 3) {
-			return `{ ${entries.map(([k, v]) => `${k}: ${formatValue(v, depth + 1)}`).join(', ')} }`;
-		}
-		const pad = '\t'.repeat(depth + 1);
-		const close = '\t'.repeat(depth);
-		const lines = entries.map(
-			([k, v]) => `${pad}${k}: ${formatValue(v, depth + 1)},`,
-		);
-		return `{\n${lines.join('\n')}\n${close}}`;
-	};
-
-	return formatObject(args, 0);
-}
-
 function formatTenantApiCall(
 	pluginId: string,
 	shortPath: string,
@@ -844,7 +963,7 @@ function pluginFactorySnippet(
 	const pad = `${indent}\t`;
 	const lines = entries.map(([k, v]) => {
 		if (typeof v === 'string') {
-			return `${pad}${k}: '${v.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}',`;
+			return `${pad}${formatExampleKey(k)}: ${quoted(v)},`;
 		}
 		if (typeof v === 'number' || typeof v === 'boolean') {
 			return `${pad}${k}: ${String(v)},`;
@@ -907,6 +1026,8 @@ function buildMainMdx(opts: {
 	defaultAuthType: string | undefined;
 	docsConfig: PluginDocsFile;
 	hasGetCredentials: boolean;
+	/** `<Warning>` block for a deprecated plugin, or ''. */
+	deprecationWarning: string;
 }): string {
 	const {
 		pluginId,
@@ -919,6 +1040,7 @@ function buildMainMdx(opts: {
 		defaultAuthType,
 		docsConfig,
 		hasGetCredentials,
+		deprecationWarning,
 	} = opts;
 
 	const base = `/plugins/${pluginId}`;
@@ -988,7 +1110,7 @@ function buildMainMdx(opts: {
 ${authOrdered
 	.map((t) => {
 		const label = authTabLabel(t, recommendedAuth);
-		const note = authTypeCredentialInstructions(t, title, base);
+		const note = authTypeCredentialInstructions(t, title, base, pluginId);
 		const callSnippet = pluginFactorySnippet(
 			exportKey,
 			t,
@@ -996,7 +1118,7 @@ ${authOrdered
 			'',
 			factoryOptions,
 		);
-		const extraNote = factoryNote ? `\n\n${factoryNote}` : '';
+		const extraNote = factoryNote ? `\n\n${escapeMdxText(factoryNote)}` : '';
 		return `<Tab title="${escapeAttr(label)}">
 
 ${note}${credentialsLink}${extraNote}
@@ -1147,12 +1269,12 @@ See [Webhooks](${base}/webhooks) for every event path and payload shape, and [We
 	}
 
 	return `---
-title: Overview
+${pageTitleFrontmatter(`${title} plugin`, 'Overview')}
 description: ${yamlDoubleQuotedScalar(frontmatterDescription)}
 ---
 
-${intro}
-${overviewNote ? `\n${overviewNote}\n` : ''}
+${deprecationWarning ? `${deprecationWarning}\n` : ''}${intro}
+${overviewNote ? `\n${escapeMdxText(overviewNote)}\n` : ''}
 **What you get:**
 
 ${bullets.map((b) => `- ${b}`).join('\n')}
@@ -1164,16 +1286,20 @@ ${bullets.map((b) => `- ${b}`).join('\n')}
 <Step title="Install">
 <CodeGroup>
 \`\`\`bash npm
-npm install corsair ${npmPackageName}
+npm install corsair ${npmPackageName} better-sqlite3
+npm install --save-dev @types/better-sqlite3
 \`\`\`
 \`\`\`bash yarn
-yarn add corsair ${npmPackageName}
+yarn add corsair ${npmPackageName} better-sqlite3
+yarn add --dev @types/better-sqlite3
 \`\`\`
 \`\`\`bash pnpm
-pnpm install corsair ${npmPackageName}
+pnpm install corsair ${npmPackageName} better-sqlite3
+pnpm install --save-dev @types/better-sqlite3
 \`\`\`
 \`\`\`bash bun
-bun add corsair ${npmPackageName}
+bun add corsair ${npmPackageName} better-sqlite3
+bun add --dev @types/better-sqlite3
 \`\`\`
 </CodeGroup>
 
@@ -1191,14 +1317,15 @@ ${setupPluginCall},
 	],
 	database: new Database('corsair.db'),
 	kek: process.env.CORSAIR_KEK!,
+	multiTenancy: true,
 	hub: {
-		projectApiKey: process.env.CORSAIR_DEV_API_KEY!,
-		signingSecret: process.env.CORSAIR_DEV_SIGNING_SECRET!,
+		projectApiKey: process.env.CORSAIR_API_KEY!,
+		signingSecret: process.env.CORSAIR_SIGNING_SECRET!,
 	},
 });
 \`\`\`
 
-Multi-tenancy is the default — scope calls with \`corsair.withTenant(id)\`. See [Quick start](/quick-start) for KEK + Hub keys, and [Multi-tenancy](/concepts/multi-tenancy) for account isolation.
+With \`multiTenancy: true\`, scope calls with \`corsair.withTenant(id)\`. See [Quick start](/quick-start) for KEK + Hub keys, and [Multi-tenancy](/concepts/multi-tenancy) for account isolation.
 
 </Step>
 
@@ -1255,10 +1382,17 @@ function isObjectLikeType(type: string): boolean {
 	return type.includes('{');
 }
 
-/** Table "Type" column: primitives stay literal; object shapes become `object` / `object[]`. */
+/**
+ * Table "Type" column: primitives stay literal; object shapes become `object` /
+ * `object[]`, member by member, so `{ … } | null` reads `object | null`.
+ */
 function tableTypeDisplay(type: string): string {
 	const t = type.trim();
 	if (!isObjectLikeType(t)) return type;
+	const members = topLevelUnionMembers(t);
+	if (members.length > 1) {
+		return [...new Set(members.map(tableTypeDisplay))].join(' | ');
+	}
 	if (/\[\]\s*$/.test(t)) return 'object[]';
 	return 'object';
 }
@@ -1273,9 +1407,21 @@ function prettifyTypeBlock(type: string): string {
 	let depth = 0;
 	let i = 0;
 	const n = type.length;
+	// Open brackets, innermost last. `broke` = the opener started a new line, so
+	// its closer goes on its own line too. `<…>` (Record<K, V>) and `(…)` around a
+	// scalar union (`(a | b)[]`) stay on one line; `(` before an object breaks.
+	const open: { ch: string; broke: boolean }[] = [];
 
 	const appendIndent = () => {
 		out += unit.repeat(depth);
+	};
+	const skipSpace = () => {
+		while (i < n && /\s/.test(type[i]!)) i += 1;
+	};
+	const nextNonSpace = (from: number): string | undefined => {
+		let j = from;
+		while (j < n && /\s/.test(type[j]!)) j += 1;
+		return type[j];
 	};
 
 	while (i < n) {
@@ -1285,37 +1431,58 @@ function prettifyTypeBlock(type: string): string {
 		if (ch === '[' && type[i + 1] === ']') {
 			out += '[]';
 			i += 2;
-			while (i < n && /\s/.test(type[i]!)) i += 1;
+			skipSpace();
+			continue;
+		}
+
+		if (ch === '<' || (ch === '(' && nextNonSpace(i + 1) !== '{')) {
+			out += ch;
+			open.push({ ch, broke: false });
+			i += 1;
+			skipSpace();
 			continue;
 		}
 
 		if (ch === '{' || ch === '[' || ch === '(') {
 			out += ch;
+			open.push({ ch, broke: true });
 			depth += 1;
 			out += '\n';
 			appendIndent();
 			i += 1;
-			while (i < n && /\s/.test(type[i]!)) i += 1;
+			skipSpace();
 			continue;
 		}
 
-		if (ch === '}' || ch === ']' || ch === ')') {
+		if (ch === '>' || ch === '}' || ch === ']' || ch === ')') {
+			const opener = open.pop();
+			if (opener && !opener.broke) {
+				out = out.replace(/[ \t]+$/g, '');
+				out += ch;
+				i += 1;
+				skipSpace();
+				continue;
+			}
 			depth = Math.max(0, depth - 1);
 			out = out.replace(/[ \t]+$/g, '');
 			if (!out.endsWith('\n')) out += '\n';
 			appendIndent();
 			out += ch;
 			i += 1;
-			while (i < n && /\s/.test(type[i]!)) i += 1;
+			skipSpace();
 			continue;
 		}
 
 		if (ch === ',') {
 			out += ',';
-			out += '\n';
-			appendIndent();
+			if (open.at(-1)?.broke === false) {
+				out += ' ';
+			} else {
+				out += '\n';
+				appendIndent();
+			}
 			i += 1;
-			while (i < n && /\s/.test(type[i]!)) i += 1;
+			skipSpace();
 			continue;
 		}
 
@@ -1323,7 +1490,7 @@ function prettifyTypeBlock(type: string): string {
 			out = out.replace(/[ \t]+$/g, '');
 			out += ' | ';
 			i += 1;
-			while (i < n && /\s/.test(type[i]!)) i += 1;
+			skipSpace();
 			continue;
 		}
 
@@ -1366,22 +1533,24 @@ function resourceTitle(resource: string): string {
 function formatSchemaShape(
 	shape: DocSchemaShape,
 	kind: 'Input' | 'Output' | 'Payload',
+	note?: string,
 ): string {
+	const noteBlock = note ? `${escapeMdxText(note.trim())}\n\n` : '';
 	if (shape.kind === 'inline') {
 		if (!isObjectLikeType(shape.type)) {
-			return `**${kind}:** \`${escapeCell(shape.type)}\`\n\n`;
+			return `**${kind}:** \`${escapeCell(shape.type)}\`\n\n${noteBlock}`;
 		}
 		const display = tableTypeDisplay(shape.type);
 		return `**${kind}:** \`${escapeCell(display)}\`
 
-<AccordionGroup>
+${noteBlock}<AccordionGroup>
 ${renderTypeAccordionItem(kind, shape.type)}
 </AccordionGroup>
 
 `;
 	}
 	if (shape.fields.length === 0) {
-		return `**${kind}:** _empty object_\n\n`;
+		return `**${kind}:** _empty object_\n\n${noteBlock}`;
 	}
 	const detailBlocks: string[] = [];
 	const rows = shape.fields
@@ -1390,7 +1559,7 @@ ${renderTypeAccordionItem(kind, shape.type)}
 				detailBlocks.push(renderTypeAccordionItem(f.key, f.type));
 			}
 			const cellType = tableTypeDisplay(f.type);
-			return `| \`${escapeCell(f.key)}\` | \`${escapeCell(cellType)}\` | ${f.optional ? 'No' : 'Yes'} | ${escapeCell(f.description) || '—'} |`;
+			return `| \`${escapeCell(f.key)}\` | \`${escapeCell(cellType)}\` | ${f.optional ? 'No' : 'Yes'} | ${escapeCell(escapeMdxText(f.description)) || '—'} |`;
 		})
 		.join('\n');
 	const detailsSection =
@@ -1407,7 +1576,7 @@ ${detailBlocks.join('\n\n')}
 |------|------|----------|-------------|
 ${rows}
 
-${detailsSection}
+${noteBlock}${detailsSection}
 `;
 }
 
@@ -1425,6 +1594,8 @@ function buildApiMdx(
 	pluginId: string,
 	title: string,
 	data: PluginDocsIntrospection,
+	apiExamples: PluginDocsFile['apiExamples'],
+	apiNotes?: PluginDocsFile['apiNotes'],
 ): string {
 	const byGroup = new Map<string, typeof data.api>();
 	for (const ep of data.api) {
@@ -1446,31 +1617,36 @@ function buildApiMdx(
 				ep.riskLevel !== undefined
 					? `\n\n**Risk:** \`${ep.riskLevel}\`${ep.irreversible ? ' · **Irreversible**' : ''}`
 					: '';
-			const desc = ep.description ? `\n\n${ep.description}` : '';
+			const desc = ep.description ? `\n\n${escapeMdxText(ep.description)}` : '';
 			sections.push(`### ${method}`);
 			sections.push('');
 			sections.push(`\`${ep.shortPath}\`${desc}${risk}`);
 			sections.push('');
 			const [, ...pathParts] = ep.path.split('.');
 			const callExpr = `corsair.${pluginId}.${pathParts.join('.')}`;
+			const callArgs = formatApiEndpointCallArgs(apiExamples?.[ep.shortPath]);
 			sections.push('```ts');
-			sections.push(`await ${callExpr}({});`);
+			sections.push(`await ${callExpr}(${callArgs});`);
 			sections.push('```');
 			sections.push('');
-			sections.push(formatSchemaShape(ep.input, 'Input'));
+			sections.push(
+				formatSchemaShape(ep.input, 'Input', apiNotes?.[ep.shortPath]),
+			);
 			sections.push(formatSchemaShape(ep.output, 'Output'));
 			sections.push('---');
 			sections.push('');
 		}
 	}
 
-	const apiDescription = `API reference for ${title}: every \`${pluginId}.api.*\` operation with input and output types.`;
+	const apiDescriptionShort = `API reference for ${title}: every \`${pluginId}.api.*\` operation with input and output types.`;
+	const apiDescription = fitDescription(
+		`API reference for the ${title} plugin in Corsair: every \`${pluginId}.api.*\` operation with its input and output types, taken from the plugin's Zod schemas.`,
+		apiDescriptionShort,
+	);
 	return `---
-title: API
+${pageTitleFrontmatter(`${title} API reference`, 'API')}
 description: ${yamlDoubleQuotedScalar(apiDescription)}
 ---
-
-Every \`${pluginId}.api.*\` operation is listed below with parameter shapes and return types from the plugin Zod schemas.
 
 <Info>
 **New to Corsair?** See [API access](/concepts/api), [authentication](/concepts/auth), and [error handling](/concepts/error-handling).
@@ -1485,6 +1661,27 @@ function buildDbMdx(
 	title: string,
 	data: PluginDocsIntrospection,
 ): string {
+	// A plugin without schema entities only makes live API calls: say so
+	// instead of pointing readers at `.db.<entity>.search()` paths that do not
+	// exist.
+	if (data.db.length === 0) {
+		const description = fitDescription(
+			`The ${title} plugin in Corsair returns live API data and stores no local entities, so there is nothing to search locally.`,
+			`${title} returns live API data and stores no local entities.`,
+		);
+		return `---
+${pageTitleFrontmatter(`${title} database`, 'Database')}
+description: ${yamlDoubleQuotedScalar(description)}
+---
+
+No local \`.search()\` operations are available for ${title}. To read its data, call the [API operations](/plugins/${pluginId}/api), which return what ${title} has at that moment.
+
+<Info>
+**New to Corsair?** See [database operations](/concepts/database), [data synchronization](/concepts/integrations), and [multi-tenancy](/concepts/multi-tenancy).
+</Info>
+`;
+	}
+
 	const blocks: string[] = [];
 	for (const ent of data.db) {
 		const filterRows = ent.filters
@@ -1523,9 +1720,12 @@ function buildDbMdx(
 		);
 	}
 
-	const dbDescription = `${title} local sync: searchable entities, \`.search()\` filters, and operators.`;
+	const dbDescription = fitDescription(
+		`${title} local sync in Corsair: the entities stored in your database, the \`.search()\` filters each one accepts, and the filter operators.`,
+		`${title} local sync: searchable entities, \`.search()\` filters, and operators.`,
+	);
 	return `---
-title: Database
+${pageTitleFrontmatter(`${title} database`, 'Database')}
 description: ${yamlDoubleQuotedScalar(dbDescription)}
 ---
 
@@ -1630,9 +1830,12 @@ function buildWebhooksMdx(
 		}
 	}
 
-	const whDescription = `${title} incoming webhooks: event paths, payloads, and response data.`;
+	const whDescription = fitDescription(
+		`${title} incoming webhooks in Corsair: the event paths to subscribe to, the payload each event carries, and the response data.`,
+		`${title} incoming webhooks: event paths, payloads, and response data.`,
+	);
 	return `---
-title: Webhooks
+${pageTitleFrontmatter(`${title} webhooks`, 'Webhooks')}
 description: ${yamlDoubleQuotedScalar(whDescription)}
 ---
 
@@ -1654,9 +1857,23 @@ import { corsair } from "@/server/corsair";
 
 export async function POST(request: Request) {
     const headers = Object.fromEntries(request.headers);
-    const body = await request.json();
-    const result = await processWebhook(corsair, headers, body);
-    return result.response;
+    // With multiTenancy, give each tenant its own URL (/api/webhook?tenantId=acme):
+    // the query says whose account, secret and hooks handle the delivery.
+    const query = Object.fromEntries(new URL(request.url).searchParams);
+    // The raw text, not request.json(): signatures are checked over the exact bytes sent.
+    const body = await request.text();
+    const result = await processWebhook(corsair, headers, body, query);
+    if (!result.plugin) {
+        return Response.json({ success: false }, { status: 404 });
+    }
+    // A refusal (bad signature) carries no status and answers 400; a handler
+    // that threw comes back with 500, so the sender retries it.
+    const status =
+        result.response?.success === false ? (result.response.statusCode ?? 400) : 200;
+    return Response.json(result.response ?? { success: true }, {
+        status,
+        headers: result.responseHeaders,
+    });
 }
 \`\`\`
 
@@ -1739,7 +1956,8 @@ function pluginNavEntryMatches(entry: unknown, pluginId: string): boolean {
 /**
  * Lists `plugins/<pluginId>/*.mdx` and updates `docs/docs.json` so the Mintlify sidebar
  * includes every page in Overview → Get credentials (if present) → API → Database → Webhooks → …
- * order, nested under the plugin display name. Re-sorts plugin groups alphabetically by display name.
+ * order, nested under the plugin display name. A new plugin goes in at its alphabetical place by
+ * display name; other plugins' entries are left where they are.
  */
 function syncPluginDocsJson(
 	repoRoot: string,
@@ -1792,23 +2010,22 @@ function syncPluginDocsJson(
 			? pagePaths[0]!
 			: { group: displayGroupTitle, pages: pagePaths };
 
+	// Touch only this plugin's entry. Re-sorting the whole list moved other
+	// plugins' groups (2Captcha, Raisely) on every run, so a docs PR for one
+	// plugin showed hundreds of unrelated docs.json lines.
 	const idx = pages.findIndex((e) => pluginNavEntryMatches(e, pluginId));
 	if (idx !== -1) {
 		pages[idx] = newEntry;
 	} else {
-		pages.push(newEntry);
+		pages.splice(
+			navInsertIndex(
+				pages.map(pluginNavGroupSortKey),
+				pluginNavGroupSortKey(newEntry),
+			),
+			0,
+			newEntry,
+		);
 	}
-
-	pages.sort((a, b) =>
-		pluginNavGroupSortKey(a).localeCompare(
-			pluginNavGroupSortKey(b),
-			undefined,
-			{
-				sensitivity: 'base',
-				numeric: true,
-			},
-		),
-	);
 
 	if (JSON.stringify(pages) === originalPluginPagesJson) {
 		return;
@@ -1909,6 +2126,9 @@ async function generatePluginDocsForEntry(
 		docData,
 		pluginId,
 		authTypes,
+		plugin.endpointSchemas as
+			| Record<string, { input?: unknown } | undefined>
+			| undefined,
 	);
 	if (configErrors.length > 0) {
 		return {
@@ -1943,6 +2163,10 @@ async function generatePluginDocsForEntry(
 				defaultAuthType,
 				docsConfig,
 				hasGetCredentials: pluginMdxExists(outDir, 'get-credentials'),
+				deprecationWarning: deprecationWarningMdx(
+					docsConfig,
+					replacementInfo(packageDir, docsConfig.replacedBy),
+				),
 			}),
 			'utf8',
 		);
@@ -1950,7 +2174,13 @@ async function generatePluginDocsForEntry(
 
 	writeFileSync(
 		join(outDir, 'api.mdx'),
-		buildApiMdx(pluginId, title, docData),
+		buildApiMdx(
+			pluginId,
+			title,
+			docData,
+			docsConfig.apiExamples,
+			docsConfig.apiNotes,
+		),
 		'utf8',
 	);
 	writeFileSync(
